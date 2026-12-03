@@ -16,7 +16,7 @@ const subs=new Set();
 const notify=()=>{for(const f of subs){try{f()}catch(e){console.error(e)}}};
 async function load(){if(loading){again=true;return loading}
  loading=(async()=>{try{
-   const [d,p,o]=await Promise.all([sb.from('docs').select('path,data,version'),sb.from('profiles').select('email,name,role,events'),sb.rpc('others_feed')]);
+   const [d,p,o]=await Promise.all([sb.from('docs').select('path,data,version'),sb.from('profiles').select('email,name,role,events,super'),sb.rpc('others_feed')]);
    if(d.error)throw d.error;
    const m=new Map();for(const r of d.data)m.set(r.path,r.data||{});docs=m;
    people=p.error?[]:p.data;shadows=o.error||!Array.isArray(o.data)?[]:o.data;loaded=true;notify()}
@@ -36,9 +36,9 @@ function docRef(path){return{
   const r=await sb.rpc('doc_merge',{p:path,patch});if(r.error){docs.set(path,old);notify();soon();throw fail(r.error)}},
  delete:async()=>{const r=await sb.from('docs').delete().eq('path',path).select('path');if(r.error)throw fail(r.error);if(!r.data.length)throw{code:'permission_denied'};docs.delete(path);notify()},
  onSnapshot:(cb)=>{const f=()=>{if(loaded)cb(snap(path))};subs.add(f);f();return()=>subs.delete(f)}}}
-const roleDoc=r=>({id:r.email,exists:true,data:()=>({role:r.role,events:r.events||[],name:r.name||''})});
+const roleDoc=r=>({id:r.email,exists:true,data:()=>({role:r.role,events:r.events||[],name:r.name||'',super:!!r.super})});
 function roleRef(id){id=String(id).toLowerCase();return{
- set:async d=>{const row={email:id,role:d.role,events:d.events||[],name:d.name||''};const r=await sb.from('profiles').upsert(row).select('email');if(r.error||!r.data.length)throw fail(r.error||{code:'42501'});
+ set:async d=>{const cur=people.find(x=>x.email===id)||{};const row={email:id,role:d.role,events:d.events||[],name:d.name||'',super:d.role==='beheerder'&&(d.super!==undefined?!!d.super:!!cur.super)};const r=await sb.from('profiles').upsert(row).select('email');if(r.error||!r.data.length)throw fail(r.error||{code:'42501'});
   people=people.filter(x=>x.email!==id).concat(row);notify()},
  delete:async()=>{const r=await sb.from('profiles').delete().eq('email',id).select('email');if(r.error)throw fail(r.error);people=people.filter(x=>x.email!==id);notify()}}}
 const db={
@@ -55,29 +55,56 @@ const assets={
   if(r.error)throw{code:/size|large/i.test(r.error.message||'')?'too_large':'failed'};return{id,url:window.BLOB_BASE+id}},
  delete:async id=>{await sb.storage.from('fotos').remove([id])}};
 
-/* ---- inloggen ---- */
+/* ---- inloggen ----
+   Vrijwilligers: e-mailadres invullen en verder, zonder bevestigingsmail. Ze kiezen zelf hun weekend en zien daarna alleen dat weekend.
+   Beheerders: altijd via een inloglink in de mail. De database geeft beheerdersrechten alleen aan een sessie die zo is bevestigd. */
 let ready;const whenReady=new Promise(r=>{ready=r});
 window.claude={use:k=>whenReady.then(()=>({db,user,assets})[k]||null)};
-const box=()=>$('#login');
+const box=()=>$('#login'),pwOf=em=>'mv-2026:'+em,fmt=d=>d?new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'}):'';
+const lab='display:grid;gap:2px;font-size:14px;color:var(--mute);align-self:stretch;max-width:420px';
+async function sendLink(em){const r=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname,shouldCreateUser:true}});
+ if(r.error){showLogin(/rate|limit/i.test(r.error.message||'')?'Er zijn net te veel inlogmails verstuurd. Probeer het over een paar minuten opnieuw.':'De inlogmail kon niet worden verstuurd. Controleer het adres en probeer het opnieuw.');return}
+ box().innerHTML=`<div class="gate"><h2>Kijk in je mail</h2><p>Er is een inloglink gestuurd naar ${esc(em)}. Open de link op dit apparaat. Geen mail gezien? Kijk ook bij ongewenste mail.</p><button class="btn" id="lagain">Terug</button></div>`;
+ $('#lagain').addEventListener('click',()=>showLogin())}
 function showLogin(msg){$('#note').textContent='';$('#out').hidden=true;
- box().innerHTML=`<form class="gate" id="lf"><h2>Inloggen</h2><p>Vul het e-mailadres in waarmee je bent aangemeld. Je krijgt een mail met een link; via die link ben je ingelogd.</p>
-  <label style="display:grid;gap:2px;font-size:14px;color:var(--mute);align-self:stretch;max-width:420px">E-mailadres<input class="inp" id="lem" type="email" required autocomplete="email" style="color:var(--ink)"></label>
-  <button class="btn pri" type="submit">Stuur mij de inloglink</button>${msg?`<div class="note" style="margin:0">${esc(msg)}</div>`:''}</form>`;
- $('#lf').addEventListener('submit',async e=>{e.preventDefault();const em=$('#lem').value.trim().toLowerCase(),btn=e.target.querySelector('button');btn.disabled=true;btn.textContent='Versturen…';
-  const r=await sb.auth.signInWithOtp({email:em,options:{emailRedirectTo:location.origin+location.pathname}});
-  if(r.error){showLogin(/rate|limit/i.test(r.error.message||'')?'Er zijn net te veel inlogmails verstuurd. Probeer het over een paar minuten opnieuw.':'De inlogmail kon niet worden verstuurd. Controleer het adres en probeer het opnieuw.');return}
-  box().innerHTML=`<div class="gate"><h2>Kijk in je mail</h2><p>Er is een inloglink gestuurd naar ${esc(em)}. Open de link op dit apparaat. Geen mail gezien? Kijk ook bij ongewenste mail.</p><button class="btn" id="lagain">Ander e-mailadres</button></div>`;
-  $('#lagain').addEventListener('click',()=>showLogin())})}
+ box().innerHTML=`<form class="gate" id="lf"><h2>Aanmelden</h2><p>Vul je e-mailadres in. Ben je hier voor het eerst, vul dan ook je naam in; daarna kies je je weekend.</p>
+  <label style="${lab}">E-mailadres<input class="inp" id="lem" type="email" required autocomplete="email" style="color:var(--ink)"></label>
+  <label style="${lab}">Naam<input class="inp" id="lnm" autocomplete="name" style="color:var(--ink)"></label>
+  <button class="btn pri" type="submit">Verder</button><button class="btn" type="button" id="llink">Ik ben beheerder: stuur mij een inloglink</button>${msg?`<div class="note" style="margin:0">${esc(msg)}</div>`:''}</form>`;
+ const em=()=>$('#lem').value.trim().toLowerCase(),okMail=()=>/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em());
+ $('#llink').addEventListener('click',()=>{if(!okMail()){$('#lem').focus();return}sendLink(em())});
+ $('#lf').addEventListener('submit',async e=>{e.preventDefault();if(!okMail())return;const mail=em(),name=$('#lnm').value.trim(),btn=e.target.querySelector('button[type=submit]');btn.disabled=true;btn.textContent='Bezig…';
+  try{sessionStorage.setItem('mv-naam',name)}catch(x){}
+  let r=await sb.auth.signInWithPassword({email:mail,password:pwOf(mail)});
+  if(r.error||!r.data||!r.data.session){r=await sb.auth.signUp({email:mail,password:pwOf(mail),options:{data:{name}}});
+   const known=r.error&&/already|registered|exists/i.test(r.error.message||'');
+   if(r.error&&!known){showLogin(/rate|limit/i.test(r.error.message||'')?'Het is even te druk. Probeer het over een paar minuten opnieuw.':'Aanmelden lukt nu niet. Controleer het adres en probeer het opnieuw.');return}
+   if(known||!r.data||!r.data.session){box().innerHTML=`<div class="gate"><h2>Dit adres logt in met een inloglink</h2><p>${esc(mail)} is al bekend als adres dat via de mail inlogt, bijvoorbeeld van een beheerder.</p><button class="btn pri" id="lsend">Stuur mij de inloglink</button><button class="btn" id="lagain">Ander e-mailadres</button></div>`;
+    $('#lsend').addEventListener('click',()=>sendLink(mail));$('#lagain').addEventListener('click',()=>showLogin());return}}
+  start(r.data.session)})}
+const logout=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
+async function chooseWeekend(){const r=await sb.rpc('open_events'),evs=!r.error&&Array.isArray(r.data)?r.data:[];
+ if(!evs.length){box().innerHTML=`<div class="gate"><h2>Er staat nog geen weekend klaar</h2><p>Zodra er een weekend is aangemaakt, kun je het hier kiezen. Probeer het later opnieuw of vraag het na bij kantoor.</p></div>`;return new Promise(()=>{})}
+ return new Promise(done=>{const draw=msg=>{box().innerHTML=`<form class="gate" id="cf" style="max-width:none"><h2>Bij welk weekend hoor je?</h2><p style="max-width:60ch">Kies het weekend waarvoor je facilitair leider bent. Doe je er meer tegelijk, vink ze dan allemaal aan. Daarna zie je bij het inloggen steeds alleen dit weekend, tot het is afgerond; dan kun je opnieuw kiezen.</p>
+   <div style="display:grid;gap:4px;align-self:stretch">${evs.map(e=>`<label class="chk" style="align-items:flex-start;padding:10px 0"><input type="checkbox" name="ev" value="${esc(e.id)}" style="margin-top:3px"><span><b style="font:700 26px/1.02 var(--disp);display:block">${esc(e.name)}</b><span class="dim" style="font-size:14px">${esc([e.kind,e.start?fmt(e.start)+(e.end&&e.end!==e.start?' tot '+fmt(e.end):''):'datum nog onbekend',e.place].filter(Boolean).join(' · '))}</span></span></label>`).join('')}</div>
+   <button class="btn pri" type="submit">Dit is mijn weekend</button>${msg?`<div class="note" style="margin:0">${esc(msg)}</div>`:''}<p class="dim" style="font-size:14px">Verkeerd gekozen? Een beheerder kan het voor je aanpassen.</p></form>`;
+   $('#cf').addEventListener('submit',async e=>{e.preventDefault();const ids=[...e.target.querySelectorAll('[name=ev]:checked')].map(x=>x.value);if(!ids.length){draw('Vink minstens één weekend aan.');return}
+    const w=await sb.rpc('choose_events',{ids});if(w.error){draw('Kiezen lukt nu niet. Probeer het opnieuw.');return}box().innerHTML='';done()})};draw()})}
 let started=false;
 async function start(session){if(started)return;started=true;email=(session.user.email||'').toLowerCase();box().innerHTML='';$('#note').textContent='Gegevens laden…';
- $('#out').hidden=false;$('#out').onclick=async()=>{await sb.auth.signOut();location.hash='';location.reload()};
+ $('#out').hidden=false;$('#out').onclick=e=>{e.preventDefault();logout()};
+ const info=async()=>{const r=await sb.rpc('session_info');return r.error||!r.data?{}:r.data};
+ let me=await info();
+ if(!me.role){let nm='';try{nm=sessionStorage.getItem('mv-naam')||''}catch(x){}await sb.rpc('join_as_volunteer',{display_name:nm||(session.user.user_metadata&&session.user.user_metadata.name)||''});me=await info()}
+ if(me.role==='beheerder'&&!me.verified){$('#note').textContent='';box().innerHTML=`<div class="gate"><h2>Beheerders loggen in met een inloglink</h2><p>${esc(email)} is een beheerder. Om te voorkomen dat iemand anders met jouw adres binnenkomt, log je in via een link in je mail.</p><button class="btn pri" id="lsend">Stuur mij de inloglink</button></div>`;
+  $('#lsend').addEventListener('click',async()=>{await sb.auth.signOut();started=false;sendLink(email)});return}
+ if(me.choose){$('#note').textContent='';await chooseWeekend();$('#note').textContent='Gegevens laden…'}
  await load();
- if(!people.some(p=>p.email===email)){const r=await sb.rpc('claim_first_admin',{display_name:''});if(!r.error&&r.data===true)await load()}
  sb.channel('wijzigingen').on('postgres_changes',{event:'*',schema:'public',table:'docs'},soon).on('postgres_changes',{event:'*',schema:'public',table:'profiles'},soon).subscribe();
  setInterval(()=>{if(document.visibilityState==='visible')load()},45000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')load()});
  ready()}
-sb.auth.onAuthStateChange((ev,session)=>{if(session&&session.user)start(session);else if(ev==='SIGNED_OUT'&&started)location.reload()});
+sb.auth.onAuthStateChange((ev,session)=>{if(session&&session.user&&ev==='SIGNED_IN'&&/access_token=/.test(location.hash))start(session)});
 sb.auth.getSession().then(({data})=>{if(data&&data.session)start(data.session);else if(!/access_token=|error=/.test(location.hash))showLogin();
- else setTimeout(()=>{if(!started)showLogin(/error=/.test(location.hash)?'Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe aan.':'')},2500)});
+ else setTimeout(()=>{if(!started)sb.auth.getSession().then(({data})=>{if(data&&data.session)start(data.session);else showLogin(/error=/.test(location.hash)?'Deze inloglink is verlopen of al gebruikt. Vraag een nieuwe aan.':'')})},2500)});
 })();

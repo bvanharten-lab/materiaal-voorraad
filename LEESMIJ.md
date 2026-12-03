@@ -53,3 +53,11 @@ Namen die niet overeenkomen met de catalogus toont de app bij het weekend; die k
 
 ## Persoonsgegevens
 De app bewaart van gebruikers alleen e-mailadres, naam, profiel en toegewezen weekenden. Geen deelnemersgegevens.
+
+## Aanmelden (sinds december 2026)
+
+- Vrijwilligers melden zichzelf aan met e-mailadres en naam, zonder mail. Bij de eerste keer kiezen ze hun weekend (meerdere tegelijk kan). Daarna zien ze steeds alleen dat weekend, tot het geweest is: retour doorgevoerd, of de einddatum is meer dan 14 dagen voorbij. Dan volgt het keuzemenu opnieuw.
+- Beheerders loggen altijd in met een inloglink in de mail. De database geeft beheerdersrechten alleen aan een sessie die zo is bevestigd.
+- Alleen een hoofdbeheerder kan iemand beheerder maken, een beheerder verwijderen of een tweede hoofdbeheerder aanwijzen (Profielen).
+- Nodig in Supabase: Authentication, Sign In / Providers, Email: "Confirm email" uit. Staat het aan, dan krijgt iedereen alsnog een mail.
+- Let op: zonder bevestigingsmail is het e-mailadres de enige sleutel van een vrijwilliger. Wie het adres kent, kan dat weekend openen. Voorraad, overzicht en profielen blijven achter de inloglink.
