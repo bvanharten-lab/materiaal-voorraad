@@ -32,8 +32,8 @@ const myEvents=()=>{const r=me.id&&roles[me.id];return r&&Array.isArray(r.events
 const canSee=P=>!!P&&!P.shadow&&(isAdmin()||(myRole()==='fl'&&!P.template&&myEvents().includes(P.id)));
 const visible=()=>projects.filter(canSee);
 const active=()=>projects.filter(P=>!P.template&&!P.closed).sort((a,b)=>cmpv(a.start||'~',b.start||'~')||cmpv(a.name,b.name));
-const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','profielen']);
-const ADMIN_ACT=new Set(['newproj','newart','editart','rencat','addkind','kinds','kldel','vadd','vdel','uup','udown','kb','kdel','addk','rmphoto','editproj','delproj','linksheet','unlinksheet','ovcell','buy','bought','buyx','syncall','ovcopy','radd','rdel','unew','ladenset']);
+const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','opmerkingen','profielen']);
+const ADMIN_ACT=new Set(['newproj','newart','editart','rencat','addkind','kinds','kldel','vadd','vdel','uup','udown','kb','kdel','addk','rmphoto','editproj','delproj','linksheet','unlinksheet','ovcell','buy','bought','buyx','syncall','ovcopy','radd','rdel','unew','ladenset','nadd','ndel']);
 function ensureProfiles(){}
 const pname=id=>(roles[id]&&roles[id].name)||id;
 const initials=s=>s.split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2).join('').toUpperCase()||'?';
@@ -103,10 +103,10 @@ function syncPanel(P){if(P.template||P.closed)return'';const adm=isAdmin();
 const syncSet=(P,patch)=>queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update(patch));
 
 /* ---------- shell per route ---------- */
-function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','profielen'].includes(h)?h:'projecten';pid=null}}
+function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','opmerkingen','profielen'].includes(h)?h:'projecten';pid=null}}
 function shell(){const role=myRole(),adm=role==='beheerder';
  if(authReady&&role&&!adm&&ADMIN_ROUTES.has(route)){route='projecten';pid=null}
- for(const t of['projecten','artikelen','voorraad','overzicht','profielen']){const el=$('#t-'+t);el.hidden=!authReady||!role||(!adm&&ADMIN_ROUTES.has(t));
+ for(const t of['projecten','artikelen','voorraad','overzicht','opmerkingen','profielen']){const el=$('#t-'+t);el.hidden=!authReady||!role||(!adm&&ADMIN_ROUTES.has(t));
   el.toggleAttribute('aria-current',route===t||(t==='projecten'&&(route==='project'||route==='soorten'||route==='laden'))||(t==='artikelen'&&route==='artikel'))}
  $('#who').textContent=authReady&&role?ROLE[role]:'';
  if(!authReady){$('#shell').innerHTML='';return}
@@ -143,6 +143,10 @@ function shell(){const role=myRole(),adm=role==='beheerder';
   <label class="chk"><input type="checkbox" id="oall"${ovAll?' checked':''}> Ook artikelen zonder aanvraag</label>
   <button class="btn" data-act="ovcopy">Kopieer als tabel</button></div>
   <div id="flt" class="bar-row flt"></div><div id="list"></div>`;
+ else if(route==='opmerkingen')h=`<h1>Opmerkingen</h1><p class="sub">Alleen voor beheerders: facilitair leiders zien deze pagina niet. Leg hier vast wat je hebt aangepast en waarom. Een toekenning of afwijzing in het overzicht komt hier vanzelf bij te staan. Zet hier geen gegevens van deelnemers in.</p>
+  <div class="nform"><label>Opmerking<textarea class="inp" id="ntx" rows="3"></textarea></label>
+  <div class="bar-row"><label class="grow">Hoort bij<select class="inp" id="npid"></select></label><button class="btn pri" data-act="nadd">Plaatsen</button></div></div>
+  <div class="bar-row"><label class="grow" style="max-width:420px">Toon<select class="inp" id="nflt"></select></label></div><div id="list"></div>`;
  else if(route==='profielen')h=`<h1>Profielen</h1><p class="sub">Bepaal wie wat ziet. Een <b>facilitair leider</b> ziet alleen de weekenden die je hier aanvinkt. Een <b>beheerder</b> ziet alle weekenden, de voorraad en het overzicht. Vrijwilligers melden zichzelf aan en kiezen hun eigen weekend; hier kun je dat aanpassen of iemand alvast toevoegen. Beheerders loggen altijd in met een inloglink in de mail. Alleen een hoofdbeheerder kan iemand beheerder maken.</p>
   <div class="bar-row"><label class="grow" style="display:grid;gap:2px;font-size:14px;color:var(--mute)">E-mailadres<input class="inp" id="pem" type="email" autocomplete="off" style="color:var(--ink)"></label><label class="grow" style="display:grid;gap:2px;font-size:14px;color:var(--mute)">Naam<input class="inp" id="pnm" autocomplete="off" style="color:var(--ink)"></label><button class="btn pri" data-act="radd">Toevoegen</button></div><div id="list"></div>`;
  else{const help={plan:'Zet aantallen op de lijst. <b>Vrij</b> = totaal min wat andere events in dezelfde periode (of zonder datum) al gereserveerd of nog uit hebben. <span class="c-red">Rood</span>: niet genoeg beschikbaar op de eventdatums. <span class="c-or">Oranje</span>: wel genoeg, maar in de '+BUF+' dagen vóór het event nog gereserveerd voor een ander event.',
@@ -169,6 +173,7 @@ function renderDyn(){needRender=false;if(!authReady||!myRole()||!$('#list'))retu
  if(route==='soorten')return listKinds();
  if(route==='laden')return listLaden();
  if(route==='overzicht')return listOverview();
+ if(route==='opmerkingen')return listNotes();
  if(route==='profielen')return listProfiles();
  let P=proj(pid);if(P&&!canSee(P))P=null;
  if(!P){$('#head').innerHTML=ready?`<a class="back" href="#events">← Events</a><div class="gate"><h2>Dit event bestaat niet, of is niet aan jou toegewezen</h2></div>`:'';$('#list').innerHTML='';const f=$('#foot');if(f)f.innerHTML='';return}
@@ -297,6 +302,23 @@ function ovTsv(){const D=ovData(),rows=ovRows(D),c=v=>String(v??'').replace(/[\t
  const out=[['Artikel','Categorie','In bezit',...D.evs.map(P=>P.name+(P.start?' ('+fmtD(P.start,P.end)+')':'')),'Gevraagd','Piek tegelijk','Status','Bijkopen'].map(c).join('\t')];
  for(const r of rows)out.push([r.a.name,r.a.cat||'',isHuur(r.a)?'huur':counted(r.a)?n(r.a.stock):'',...r.cells.map(x=>x?x.q:''),r.tot,r.ok?r.peak:'',ovStatus(r),n(r.a.buy)||''].map(c).join('\t'));
  return out.join('\n')}
+
+/* ---------- opmerkingen van beheerders ----------
+   Eén document (notes/main) dat de database alleen aan beheerders laat zien. */
+let notes={},notesExists=false,nfilter='';
+const noteList=()=>Object.entries(notes).filter(([,v])=>v&&v.t&&!v.x).map(([id,v])=>Object.assign({id},v)).sort((a,b)=>cmpv(b.at,a.at));
+function saveNote(id,v){const ref=db.doc('notes/main');return queue('notes/main',()=>notesExists?ref.update({items:{[id]:v}}):ref.set({items:{[id]:v}}).then(()=>{notesExists=true}))}
+function addNote(t,pid,aid,k){t=String(t||'').trim().slice(0,2000);if(!t||!isAdmin())return Promise.resolve();return saveNote(Date.now().toString(36)+Math.random().toString(36).slice(2,6),{t,by:me.id,at:new Date().toISOString(),pid:pid||'',aid:aid||'',k:k||''})}
+const fmtAt=s=>{const d=new Date(s);return isNaN(d)?'':d.toLocaleDateString('nl-NL',{day:'numeric',month:'short',year:'numeric'})+', '+d.toLocaleTimeString('nl-NL',{hour:'2-digit',minute:'2-digit'})};
+function noteHtml(x){const P=x.pid&&proj(x.pid),a=x.aid&&cat[x.aid],nm=pname(x.by||'');
+ return`<div class="nrow" data-nid="${esc(x.id)}"><span class="av" aria-hidden="true">${esc(initials(nm))}</span><div><div class="nmeta"><b>${esc(nm)}</b><span class="dim">${esc(fmtAt(x.at))}</span>${x.pid?(P?`<a href="#p-${esc(x.pid)}">${esc(P.name)}</a>`:'<span class="dim">verwijderd event</span>'):'<span class="dim">Algemeen</span>'}${a?`<a href="#a-${esc(x.aid)}">${esc(a.name)}</a>`:''}${x.k==='dec'?'<span class="chip">besluit</span>':''}</div><p>${esc(x.t)}</p></div>
+  ${x.by===me.id||isSuper()?`<button class="x" data-act="ndel" aria-label="Opmerking verwijderen">×</button>`:'<span></span>'}</div>`}
+function listNotes(){const L=$('#list'),all=noteList(),evs=projects.filter(P=>!P.shadow&&!P.template).sort((a,b)=>cmpv(a.closed?1:0,b.closed?1:0)||cmpv(a.start||'9',b.start||'9'));
+ const opt=(v,l,cur)=>`<option value="${esc(v)}"${v===cur?' selected':''}>${esc(l)}</option>`;
+ const sp=$('#npid');if(sp&&document.activeElement!==sp){const cur=sp.value;sp.innerHTML=opt('','Algemeen',cur)+evs.map(P=>opt(P.id,P.name+(P.closed?' (afgesloten)':''),cur)).join('')}
+ const sf=$('#nflt');if(sf&&document.activeElement!==sf)sf.innerHTML=opt('','Alle opmerkingen ('+all.length+')',nfilter)+opt('-','Algemeen',nfilter)+opt('!','Alleen besluiten',nfilter)+evs.filter(P=>all.some(x=>x.pid===P.id)).map(P=>opt(P.id,P.name,nfilter)).join('');
+ const rows=all.filter(x=>!nfilter||(nfilter==='-'?!x.pid:nfilter==='!'?x.k==='dec':x.pid===nfilter));
+ L.innerHTML=rows.length?rows.map(noteHtml).join(''):`<div class="gate"><h2>${all.length?'Geen opmerkingen in deze selectie':'Nog geen opmerkingen'}</h2><p>${all.length?'Kies hierboven een andere selectie.':'Plaats hierboven de eerste, of ken in het overzicht een aantal toe.'}</p></div>`}
 
 /* ---------- profielen ---------- */
 function listProfiles(){const L=$('#list'),ids=Object.keys(roles).filter(u=>roles[u]&&ROLE[roles[u].role]),evs=active(),can=isAdmin();
@@ -553,8 +575,10 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
  /* overzicht */
  if(act==='ovcell'){if(!needDb())return;const E=proj(b.dataset.pid),a=cat[aid];if(!E||!a||!E.lines?.[aid])return;const ln=E.lines[aid],q=lv(E,aid,'q'),c=check2(aid,E),req=ln.dec==='afw'?n(ln.req):q,def=c&&c.lvl==='red'?Math.max(0,Math.min(q,c.av)):q;
   dialog(`<h2>Aantal toekennen</h2><p><b>${esc(a.name)}</b> voor ${esc(E.name)}.</p><p>Gevraagd: <b>${req}</b> · in bezit: ${isHuur(a)?'huur':counted(a)?n(a.stock):'niet geteld'}${c?` · vrij voor dit event: <b>${c.av}</b>`:''}</p>
-  <label>Toekennen <small>(0 = afwijzen)</small><input class="inp" name="q" inputmode="numeric" value="${def}"></label><label>Reden <small>(de facilitair leider ziet dit bij het artikel)</small><input class="inp" name="dn" value="${esc(ln.dn||'')}"></label>${E.sheet?'<p class="dim" style="font-size:14px">Het nieuwe aantal komt ook in de picklist van de productiesheet te staan.</p>':''}`,fd=>{
-   const nq=n(fd.q);saveLine(E.id,aid,nq===req?{q:nq,dec:'',req:0,dn:''}:{q:nq,dec:'afw',req,dn:(fd.dn||'').trim()}).then(()=>{toast(nq===req?'Aantal staat weer op wat gevraagd is.':nq?`Toegekend: ${nq} van ${req}.`:'Afgewezen.');kickSync(E.id,800)})});return}
+  <label>Toekennen <small>(0 = afwijzen)</small><input class="inp" name="q" inputmode="numeric" value="${def}"></label><label>Reden <small>(de facilitair leider ziet dit bij het artikel)</small><input class="inp" name="dn" value="${esc(ln.dn||'')}"></label><label>Opmerking voor beheerders <small>(komt bij Opmerkingen, de facilitair leider ziet dit niet)</small><input class="inp" name="nt"></label>${(()=>{const h=noteList().filter(x=>x.pid===E.id&&x.aid===aid).slice(0,3);return h.length?`<div class="nprev"><b>Eerder over dit artikel</b>${h.map(x=>`<p><span class="dim">${esc(pname(x.by||''))}, ${esc(fmtAt(x.at))}:</span> ${esc(x.t)}</p>`).join('')}</div>`:''})()}${E.sheet?'<p class="dim" style="font-size:14px">Het nieuwe aantal komt ook in de picklist van de productiesheet te staan.</p>':''}`,fd=>{
+   const nq=n(fd.q),dn=(fd.dn||'').trim(),nt=(fd.nt||'').trim(),same=nq===q;
+      if(!same||nt)addNote((same?'':nq===req?`Weer op het gevraagde aantal gezet (${req}).`:nq?`Toegekend: ${nq} van ${req}.`:`Afgewezen (gevraagd: ${req}).`)+(!same&&nq!==req&&dn?' Reden: '+dn+(/[.!?]$/.test(dn)?'':'.'):'')+(nt?(same?'':' ')+nt:''),E.id,aid,same?'':'dec');
+      saveLine(E.id,aid,nq===req?{q:nq,dec:'',req:0,dn:''}:{q:nq,dec:'afw',req,dn}).then(()=>{toast(nq===req?'Aantal staat weer op wat gevraagd is.':nq?`Toegekend: ${nq} van ${req}.`:'Afgewezen.');kickSync(E.id,800)})});return}
  if(act==='buy'){if(!needDb()||!cat[aid])return;const D=ovData(),r=D.rows.find(x=>x.id===aid),sh=r?r.short:0;
   dialog(`<h2>Op de bijkooplijst</h2><p><b>${esc(cat[aid].name)}</b>: in bezit ${counted(cat[aid])?n(cat[aid].stock):'niet geteld'}, op het drukste moment ${r?r.peak:0} nodig.</p><label>Aantal bijkopen<input class="inp" name="n" inputmode="numeric" value="${sh||1}"></label>`,fd=>{saveItems({[aid]:{buy:n(fd.n)}}).then(()=>toast('Op de bijkooplijst gezet.'))});return}
  if(act==='bought'){if(!needDb()||!cat[aid])return;const k=n(cat[aid].buy);saveItems({[aid]:{stock:n(cat[aid].stock)+k,cnt:today,buy:0}}).then(()=>toast(k+' bij de voorraad opgeteld.'));return}
@@ -562,6 +586,8 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
  if(act==='ovcopy'){const t=ovTsv();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Gekopieerd. Plak het in Google Sheets of Excel.')).catch(()=>toast('Kopiëren lukt in deze weergave niet.'));return}
  /* profielen */
  if(act==='radd'){if(!needDb())return;const em=($('#pem').value||'').trim().toLowerCase(),nm=($('#pnm').value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Vul een geldig e-mailadres in.');if(roles[em])return toast('Dit e-mailadres heeft al een profiel.');saveRole(em,{role:'fl',events:[],name:nm}).then(()=>{$('#pem').value='';$('#pnm').value='';toast('Profiel toegevoegd. Vink aan welk weekend erbij hoort en stuur de link van de app door.')});return}
+ if(act==='nadd'){if(!needDb())return;const tx=$('#ntx'),t=(tx.value||'').trim();if(!t){tx.focus();return toast('Typ eerst een opmerking.')}addNote(t,$('#npid').value,'','').then(()=>{tx.value='';toast('Opmerking geplaatst.')});return}
+ if(act==='ndel'){if(!needDb())return;const id=b.closest('[data-nid]').dataset.nid,x=notes[id];if(!x||(x.by!==me.id&&!isSuper()))return;dialog(`<h2>Opmerking verwijderen?</h2><p>${esc(x.t.slice(0,200))}</p>`,()=>{saveNote(id,{x:true,t:''})});return}
  if(act==='rdel'){if(!needDb())return;const uid=b.closest('[data-uid]').dataset.uid;if(uid===me.id)return toast('Je eigen profiel kun je niet intrekken.');dialog(`<h2>Profiel intrekken?</h2><p>${esc(pname(uid))} ziet daarna geen weekenden meer in deze app.</p>`,()=>{queue('roles/'+uid,()=>db.collection('roles').doc(uid).delete())});return}
  if(act==='newproj'){if(!needDb())return;dialog(`<h2>Nieuw event</h2>`+projForm(null,true),fd=>{
   const d=dates(fd);if(!d)return toast('De einddatum ligt vóór de begindatum.');
@@ -644,6 +670,7 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
   queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).set(d)).then(()=>toast(art(aid).name+' van de lijst gehaald'))}
 });
 document.addEventListener('change',e=>{const t=e.target;
+ if(t.id==='nflt'){nfilter=t.value;renderDyn();return}
  const admOnly=t.classList.contains('rsup')||t.classList.contains('klup')||t.classList.contains('cam')||!!t.dataset.vf||t.classList.contains('kk')||(t.dataset.p&&t.closest('.cs'))||((route==='artikel'||route==='voorraad')&&!!t.dataset.f)||!!t.dataset.rf||t.classList.contains('rev');
  if(admOnly&&!isAdmin())return;
  if(t.classList.contains('rsup')){const uid=t.closest('[data-uid]').dataset.uid,cur=roles[uid];if(!cur||uid===me.id||!isSuper())return;saveRole(uid,{role:'beheerder',events:cur.events,super:t.checked});return}
@@ -713,6 +740,7 @@ parseHash();shell();
  db.doc('catalog/main').onSnapshot(s=>{catExists=s.exists;const it=(s.exists&&s.data().items)||{};cat={};for(const k in it)if(it[k]&&it[k].name)cat[k]=it[k];ready=true;done(s.metadata.fromCache);refresh()},
   e=>{clearTimeout(t);note('De catalogus kan niet geladen worden.')});
  db.doc('config/main').onSnapshot(s=>{cfgExists=s.exists;const k=s.exists&&s.data().kinds;kinds=Array.isArray(k)?k.filter(x=>typeof x==='string'&&x):[];const m=s.exists&&s.data().kb;kb=m&&typeof m==='object'?m:{};const kl=s.exists&&s.data().klogo;klogo=kl&&typeof kl==='object'?kl:{};const vv=s.exists&&s.data().veh;vehs=vv&&typeof vv==='object'?vv:{};const uu=s.exists&&s.data().unload;unload=Array.isArray(uu)?uu.filter(x=>typeof x==='string'):[];refresh()},()=>{});
+ db.doc('notes/main').onSnapshot(s=>{notesExists=s.exists;const it=s.exists&&s.data().items;notes=it&&typeof it==='object'?it:{};if(route==='opmerkingen')refresh()},()=>{});
  db.collection('projects').onSnapshot(s=>{projects=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready=true;done(s.metadata.fromCache);refresh()},
   e=>{clearTimeout(t);note('De events kunnen niet geladen worden.')});
 })();
