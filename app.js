@@ -27,6 +27,7 @@ const counted=a=>!!a.cnt||n(a.stock)>0;
 const ROLE={beheerder:'Beheerder',fl:'Facilitair leider'};
 function myRole(){const r=me.id&&roles[me.id];return r&&ROLE[r.role]?r.role:''}
 const isAdmin=()=>myRole()==='beheerder';
+const isSuper=()=>isAdmin()&&!!(roles[me.id]&&roles[me.id].super);
 const myEvents=()=>{const r=me.id&&roles[me.id];return r&&Array.isArray(r.events)?r.events:[]};
 const canSee=P=>!!P&&!P.shadow&&(isAdmin()||(myRole()==='fl'&&!P.template&&myEvents().includes(P.id)));
 const visible=()=>projects.filter(canSee);
@@ -109,7 +110,7 @@ function shell(){const role=myRole(),adm=role==='beheerder';
   el.toggleAttribute('aria-current',route===t||(t==='projecten'&&(route==='project'||route==='soorten'||route==='laden'))||(t==='artikelen'&&route==='artikel'))}
  $('#who').textContent=authReady&&role?ROLE[role]:'';
  if(!authReady){$('#shell').innerHTML='';return}
- if(!role){$('#shell').innerHTML=`<div class="gate"><h2>Je hebt nog geen profiel in deze app</h2><p>Je bent ingelogd als ${esc(me.id||'')}. Vraag een beheerder om dit e-mailadres toe te voegen als facilitair leider van je weekend, of als beheerder.</p></div>`;return}
+ if(!role){$('#shell').innerHTML=`<div class="gate"><h2>Je hebt nog geen profiel in deze app</h2><p>Je bent aangemeld als ${esc(me.id||'')}, maar er hangt nog geen profiel aan dit adres. Log uit en meld je opnieuw aan.</p></div>`;return}
  let h='';
  if(route==='projecten')h=`<h1>Events</h1><p class="sub">${adm?'Elk event heeft een eigen picklist. Begin een nieuw event vanuit het sjabloon of een eerder event. Datum en bestemming kun je later toevoegen.':'Hier staan de weekenden waarvan jij facilitair leider bent. Kies een weekend om de picklist te openen.'}</p>
   ${adm?`<div class="bar-row"><button class="btn pri" data-act="newproj">+ Nieuw event</button><button class="btn" data-act="kinds">Eventsoorten beheren</button></div>
@@ -142,7 +143,7 @@ function shell(){const role=myRole(),adm=role==='beheerder';
   <label class="chk"><input type="checkbox" id="oall"${ovAll?' checked':''}> Ook artikelen zonder aanvraag</label>
   <button class="btn" data-act="ovcopy">Kopieer als tabel</button></div>
   <div id="flt" class="bar-row flt"></div><div id="list"></div>`;
- else if(route==='profielen')h=`<h1>Profielen</h1><p class="sub">Bepaal wie wat ziet. Een <b>facilitair leider</b> ziet alleen de weekenden die je hier aanvinkt. Een <b>beheerder</b> ziet alle weekenden, de voorraad en het overzicht. Iemand logt in met het e-mailadres dat je hier invult en krijgt dan een inloglink per mail.</p>
+ else if(route==='profielen')h=`<h1>Profielen</h1><p class="sub">Bepaal wie wat ziet. Een <b>facilitair leider</b> ziet alleen de weekenden die je hier aanvinkt. Een <b>beheerder</b> ziet alle weekenden, de voorraad en het overzicht. Vrijwilligers melden zichzelf aan en kiezen hun eigen weekend; hier kun je dat aanpassen of iemand alvast toevoegen. Beheerders loggen altijd in met een inloglink in de mail. Alleen een hoofdbeheerder kan iemand beheerder maken.</p>
   <div class="bar-row"><label class="grow" style="display:grid;gap:2px;font-size:14px;color:var(--mute)">E-mailadres<input class="inp" id="pem" type="email" autocomplete="off" style="color:var(--ink)"></label><label class="grow" style="display:grid;gap:2px;font-size:14px;color:var(--mute)">Naam<input class="inp" id="pnm" autocomplete="off" style="color:var(--ink)"></label><button class="btn pri" data-act="radd">Toevoegen</button></div><div id="list"></div>`;
  else{const help={plan:'Zet aantallen op de lijst. <b>Vrij</b> = totaal min wat andere events in dezelfde periode (of zonder datum) al gereserveerd of nog uit hebben. <span class="c-red">Rood</span>: niet genoeg beschikbaar op de eventdatums. <span class="c-or">Oranje</span>: wel genoeg, maar in de '+BUF+' dagen vóór het event nog gereserveerd voor een ander event.',
    laden:'De app verdeelt de picklist over de gekozen bussen en aanhangers en geeft per voertuig een laadvolgorde. Wat als eerste nodig is op de bestemming gaat er als laatste in; zwaar en groot gaat voorin en onderop. Vink af wat geladen is, of zet een artikel handmatig in een ander voertuig.',
@@ -304,10 +305,10 @@ function listProfiles(){const L=$('#list'),ids=Object.keys(roles).filter(u=>role
  if(!ids.length){L.innerHTML=top+`<div class="gate"><h2>Nog geen profielen toegewezen</h2><p>Vul hierboven een e-mailadres en naam in.</p></div>`;return}
  L.innerHTML=top+ids.map(u=>{const r=roles[u],ev=Array.isArray(r.events)?r.events:[],nm=pname(u);
   return`<div class="prow" data-uid="${esc(u)}"><span class="av" aria-hidden="true">${esc(initials(nm))}</span><div class="pn">${esc(nm)}${u===me.id?' <span class="dim">(jij)</span>':''}<small class="dim" style="display:block;font-size:14px">${esc(u)}</small></div>
-  <select class="inp" data-rf="role" aria-label="Profiel van ${esc(nm)}"${can&&u!==me.id?'':' disabled'}>${Object.entries(ROLE).map(([k,v])=>`<option value="${k}"${r.role===k?' selected':''}>${v}</option>`).join('')}</select>
-  ${r.role==='fl'?(evs.length?`<div class="kset">${evs.map(P=>`<label class="chk"><input type="checkbox" class="rev" value="${esc(P.id)}"${ev.includes(P.id)?' checked':''}${can?'':' disabled'}> ${esc(P.name)}</label>`).join('')}</div>`:'<span class="dim" style="padding-top:10px">Er zijn nog geen lopende events om toe te wijzen.</span>'):'<span class="dim" style="padding-top:10px">Ziet alle weekenden, de voorraad en het overzicht.</span>'}
-  ${can&&u!==me.id?`<button class="x" data-act="rdel" title="Profiel intrekken" aria-label="Profiel van ${esc(nm)} intrekken">×</button>`:'<span></span>'}</div>`}).join('')}
-function saveRole(uid,r){return queue('roles/'+uid,()=>db.collection('roles').doc(uid).set({role:r.role==='beheerder'?'beheerder':'fl',events:Array.isArray(r.events)?r.events:[],name:r.name!==undefined?r.name:(roles[uid]&&roles[uid].name)||''}))}
+  <select class="inp" data-rf="role" aria-label="Profiel van ${esc(nm)}"${can&&u!==me.id&&isSuper()?'':' disabled'}>${Object.entries(ROLE).map(([k,v])=>`<option value="${k}"${r.role===k?' selected':''}>${v}</option>`).join('')}</select>
+  ${r.role==='fl'?(evs.length?`<div class="kset">${evs.map(P=>`<label class="chk"><input type="checkbox" class="rev" value="${esc(P.id)}"${ev.includes(P.id)?' checked':''}${can?'':' disabled'}> ${esc(P.name)}</label>`).join('')}</div>`:'<span class="dim" style="padding-top:10px">Er zijn nog geen lopende events om toe te wijzen.</span>'):`<div style="padding-top:10px"><span class="dim">Ziet alle weekenden, de voorraad en het overzicht.</span>${isSuper()&&u!==me.id?`<label class="chk"><input type="checkbox" class="rsup"${r.super?' checked':''}> Hoofdbeheerder: mag beheerders aanwijzen</label>`:r.super?' <span class="chip">hoofdbeheerder</span>':''}</div>`}
+  ${can&&u!==me.id&&(r.role!=='beheerder'||isSuper())?`<button class="x" data-act="rdel" title="Profiel intrekken" aria-label="Profiel van ${esc(nm)} intrekken">×</button>`:'<span></span>'}</div>`}).join('')}
+function saveRole(uid,r){return queue('roles/'+uid,()=>db.collection('roles').doc(uid).set({role:r.role==='beheerder'?'beheerder':'fl',events:Array.isArray(r.events)?r.events:[],name:r.name!==undefined?r.name:(roles[uid]&&roles[uid].name)||'',super:r.super!==undefined?!!r.super:!!(roles[uid]&&roles[uid].super)}))}
 function headProject(P){const s=pstats(P),[st,cl]=status(P),adm=isAdmin();let flTxt='';
  if(adm&&!P.template){const fl=flOf(P);ensureProfiles(fl);flTxt=fl.length?' · facilitair leider: '+fl.map(u=>esc(pname(u))).join(', '):' · <a class="lnk" href="#profielen">nog geen facilitair leider</a>'}
  $('#head').innerHTML=`<a class="back" href="#events">← Events</a>
@@ -643,8 +644,9 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
   queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).set(d)).then(()=>toast(art(aid).name+' van de lijst gehaald'))}
 });
 document.addEventListener('change',e=>{const t=e.target;
- const admOnly=t.classList.contains('klup')||t.classList.contains('cam')||!!t.dataset.vf||t.classList.contains('kk')||(t.dataset.p&&t.closest('.cs'))||((route==='artikel'||route==='voorraad')&&!!t.dataset.f)||!!t.dataset.rf||t.classList.contains('rev');
+ const admOnly=t.classList.contains('rsup')||t.classList.contains('klup')||t.classList.contains('cam')||!!t.dataset.vf||t.classList.contains('kk')||(t.dataset.p&&t.closest('.cs'))||((route==='artikel'||route==='voorraad')&&!!t.dataset.f)||!!t.dataset.rf||t.classList.contains('rev');
  if(admOnly&&!isAdmin())return;
+ if(t.classList.contains('rsup')){const uid=t.closest('[data-uid]').dataset.uid,cur=roles[uid];if(!cur||uid===me.id||!isSuper())return;saveRole(uid,{role:'beheerder',events:cur.events,super:t.checked});return}
  if(t.dataset.rf||t.classList.contains('rev')){const rowEl=t.closest('[data-uid]');if(!rowEl||!db)return;const uid=rowEl.dataset.uid,cur=roles[uid]||{role:'fl',events:[]};
   if(uid===me.id)return;if(t.dataset.rf)saveRole(uid,{role:t.value,events:cur.events});else saveRole(uid,{role:cur.role,events:[...rowEl.querySelectorAll('.rev:checked')].map(x=>x.value)});return}
  if(t.classList.contains('umap')){const P=proj(pid),key=t.closest('[data-key]')?.dataset.key,id=artByLabel(t.value);if(!P||!canSee(P)||!key)return;if(!id){if(t.value)toast('Kies een artikel uit de lijst.');return}
