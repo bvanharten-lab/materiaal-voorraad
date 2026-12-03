@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Materiaal en voorraad</title>
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Epilogue:ital,wght@0,400;0,600;0,700;1,800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head><body>
+<header class="top"><div class="in">
+ <div class="brand"><span id="blogo" style="display:contents"></span><span>Materiaal &amp; voorraad</span></div>
+ <nav class="tabs"><a href="#events" id="t-projecten" hidden>Events</a><a href="#artikelen" id="t-artikelen" hidden>Artikelen</a><a href="#voorraad" id="t-voorraad" hidden>Voorraad</a><a href="#overzicht" id="t-overzicht" hidden>Overzicht</a><a href="#profielen" id="t-profielen" hidden>Profielen</a><span id="who"></span><a href="#" id="out" hidden>Uitloggen</a></nav>
+</div></header>
+<main>
+ <div class="note" id="note">Gegevens laden…</div>
+ <div id="login"></div>
+ <div id="shell"></div>
+</main>
+<div class="dlg" id="dlg"><form id="dlgf"></form></div>
+<datalist id="cats"></datalist><datalist id="verhs"></datalist><datalist id="kinds"></datalist><datalist id="arts"></datalist><datalist id="allarts"></datalist>
+<div id="toast" role="status"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="logos.js"></script>
+<script src="store.js"></script>
+<script src="app.js"></script>
+</body></html>
