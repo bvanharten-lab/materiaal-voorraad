@@ -32,13 +32,21 @@ const myEvents=()=>{const r=me.id&&roles[me.id];return r&&Array.isArray(r.events
 const canSee=P=>!!P&&!P.shadow&&(isAdmin()||(myRole()==='fl'&&!P.template&&myEvents().includes(P.id)));
 const visible=()=>projects.filter(canSee);
 const active=()=>projects.filter(P=>!P.template&&!P.closed).sort((a,b)=>cmpv(a.start||'~',b.start||'~')||cmpv(a.name,b.name));
-const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','opmerkingen','profielen']);
-const ADMIN_ACT=new Set(['newproj','newart','editart','rencat','addkind','kinds','kldel','vadd','vdel','uup','udown','kb','kdel','addk','rmphoto','editproj','delproj','linksheet','unlinksheet','ovcell','buy','bought','buyx','syncall','ovcopy','radd','rdel','unew','ladenset','nadd','ndel']);
+const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','uitleen','opmerkingen','profielen']);
+const ADMIN_ACT=new Set(['newproj','newart','editart','rencat','addkind','kinds','kldel','vadd','vdel','uup','udown','kb','kdel','addk','rmphoto','editproj','delproj','linksheet','unlinksheet','ovcell','buy','bought','buyx','syncall','ovcopy','radd','rdel','unew','ladenset','nadd','ndel','lnew','lback','lx','dnew','drep','dweg','dx','relx']);
 function ensureProfiles(){}
 const pname=id=>(roles[id]&&roles[id].name)||id;
 const initials=s=>s.split(/\s+/).filter(Boolean).map(w=>w[0]).slice(0,2).join('').toUpperCase()||'?';
 const flOf=P=>Object.keys(roles).filter(u=>roles[u]&&roles[u].role==='fl'&&Array.isArray(roles[u].events)&&roles[u].events.includes(P.id));
 
+/* uitleen buiten een weekend om, kapot en gekoppelde artikelen.
+   In de catalogus staan alleen aantallen en de einddatum; wie iets heeft geleend staat in ledger/main (alleen beheerders). */
+const lendOf=a=>{const m=a&&a.lend;return m&&typeof m==='object'?Object.values(m).filter(e=>e&&n(e.n)>0):[]};
+const lendAll=a=>lendOf(a).reduce((t,e)=>t+n(e.n),0);
+const lendBlock=(a,P)=>lendOf(a).reduce((t,e)=>t+((!P||!P.start||!e.to||e.to<today||e.to>=P.start)?n(e.n):0),0);
+const defN=a=>n(a&&a.def);
+const relOf=a=>Array.isArray(a?.rel)?a.rel.filter(x=>cat[x]):[];
+const offTxt=(l,d)=>[l?l+' uitgeleend':'',d?d+' kapot':''].filter(Boolean).join(', ');
 function usage(aid,P){let out=0,resv=0,block=0;
  for(const o of projects){if(o.template||o.closed||!o.lines?.[aid])continue;
   const q=lv(o,aid,'q'),p=lv(o,aid,'p'),r=lv(o,aid,'r');
@@ -47,7 +55,8 @@ function usage(aid,P){let out=0,resv=0,block=0;
   if(!oe||oe>=today)resv+=Math.max(q-p,0);
   if(P&&o.id!==P.id){const ps=P.start||'',pe=P.end||ps,ov=!os||!ps||(os<=pe&&oe>=ps);
    block+=ov?Math.max(Math.max(q,p)-r,0):(oe<ps?Math.max(p-r,0):0)}}
- return{out,resv,block}}
+ const A=cat[aid],la=lendAll(A),df=defN(A);out+=la;if(P)block+=lendBlock(A,P)+df;
+ return{out,resv,block,lend:la,def:df}}
 const BUF=3;
 const addD=(d,k)=>{const x=new Date(d+'T12:00:00Z');x.setUTCDate(x.getUTCDate()+k);return x.toISOString().slice(0,10)};
 const fmtS=d=>d?new Date(d+'T12:00').toLocaleDateString('nl-NL',{day:'numeric',month:'short'}):'';
@@ -61,8 +70,9 @@ function check(aid,P){const a=art(aid);if(isHuur(a)||P.template||P.closed||!P.st
   if(!os||(os<=pe&&oe>=ps)){block+=need;ow.push(o)}
   else if(oe<ps&&oe>=bs){before+=need;bw.push(o)}
   else if(oe<ps){const out=Math.max(p-r,0);if(out){block+=out;ow.push(o)}}}
+ const lb=lendBlock(a,P),df=defN(a);block+=lb+df;
  const q=lv(P,aid,'q'),av=n(a.stock)-block,lvl=q>av?'red':q>av-before?'or':'';
- return{av,block,before,ow,bw,lvl,q}}
+ return{av,block,before,ow,bw,lvl,q,x:offTxt(lb,df)}}
 /* ook voor events zonder datum: die tellen dan mee met alles */
 function check2(aid,P){const c=check(aid,P);if(c)return c;const a=art(aid);if(isHuur(a)||P.template||P.closed||!counted(a))return null;
  const u=usage(aid,P),av=n(a.stock)-u.block,q=lv(P,aid,'q');return{av,block:u.block,before:0,ow:[],bw:[],lvl:q>av?'red':'',q}}
@@ -103,10 +113,10 @@ function syncPanel(P){if(P.template||P.closed)return'';const adm=isAdmin();
 const syncSet=(P,patch)=>queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update(patch));
 
 /* ---------- shell per route ---------- */
-function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','opmerkingen','profielen'].includes(h)?h:'projecten';pid=null}}
+function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','uitleen','opmerkingen','profielen'].includes(h)?h:'projecten';pid=null}}
 function shell(){const role=myRole(),adm=role==='beheerder';
  if(authReady&&role&&!adm&&ADMIN_ROUTES.has(route)){route='projecten';pid=null}
- for(const t of['projecten','artikelen','voorraad','overzicht','opmerkingen','profielen']){const el=$('#t-'+t);el.hidden=!authReady||!role||(!adm&&ADMIN_ROUTES.has(t));
+ for(const t of['projecten','artikelen','voorraad','overzicht','uitleen','opmerkingen','profielen']){const el=$('#t-'+t);el.hidden=!authReady||!role||(!adm&&ADMIN_ROUTES.has(t));
   el.toggleAttribute('aria-current',route===t||(t==='projecten'&&(route==='project'||route==='soorten'||route==='laden'))||(t==='artikelen'&&route==='artikel'))}
  $('#who').textContent=authReady&&role?ROLE[role]:'';
  if(!authReady){$('#shell').innerHTML='';return}
@@ -143,6 +153,9 @@ function shell(){const role=myRole(),adm=role==='beheerder';
   <label class="chk"><input type="checkbox" id="oall"${ovAll?' checked':''}> Ook artikelen zonder aanvraag</label>
   <button class="btn" data-act="ovcopy">Kopieer als tabel</button></div>
   <div id="flt" class="bar-row flt"></div><div id="list"></div>`;
+ else if(route==='uitleen')h=`<h1>Uitleen en kapot</h1><p class="sub">Voor alles wat buiten een weekend om de loods uit gaat, en voor wat kapot is. Beide tellen mee in wat er vrij is voor de weekenden. Alleen beheerders zien deze pagina en wie iets heeft meegenomen.</p>
+  <div id="head"></div>
+  <div class="bar-row"><button class="btn pri" data-act="lnew">+ Uitleen</button><button class="btn" data-act="dnew">+ Kapot melden</button><label class="chk"><input type="checkbox" id="lall"${ledAll?' checked':''}> Ook afgehandeld tonen</label></div><div id="list"></div>`;
  else if(route==='opmerkingen')h=`<h1>Opmerkingen</h1><p class="sub">Alleen voor beheerders: facilitair leiders zien deze pagina niet. Leg hier vast wat je hebt aangepast en waarom. Een toekenning of afwijzing in het overzicht komt hier vanzelf bij te staan. Zet hier geen gegevens van deelnemers in.</p>
   <div class="nform"><label>Opmerking<textarea class="inp" id="ntx" rows="3"></textarea></label>
   <div class="bar-row"><label class="grow">Hoort bij<select class="inp" id="npid"></select></label><button class="btn pri" data-act="nadd">Plaatsen</button></div></div>
@@ -173,6 +186,7 @@ function renderDyn(){needRender=false;if(!authReady||!myRole()||!$('#list'))retu
  if(route==='soorten')return listKinds();
  if(route==='laden')return listLaden();
  if(route==='overzicht')return listOverview();
+ if(route==='uitleen')return listLedger();
  if(route==='opmerkingen')return listNotes();
  if(route==='profielen')return listProfiles();
  let P=proj(pid);if(P&&!canSee(P))P=null;
@@ -260,8 +274,8 @@ function listStock(){
  const k=srt.voorraad,d=sdir.voorraad,list=sortIds(vis,V,k,d);
  const th=(key,label,cl)=>`<th${cl?` class="${cl}"`:''} aria-sort="${k===key?(d>0?'ascending':'descending'):'none'}"><button class="sth${k===key?' on':''}" data-act="sortcol" data-k="${key}">${label}${k===key?(d>0?' ↑':' ↓'):''}</button></th>`;
  let h=`<p class="help">Klik op een kolomkop om daarop te sorteren. Klik nog een keer om de volgorde om te draaien.</p><table class="stack vt"><thead><tr>${th('name','Artikel')}${th('cat','Categorie')}${th('loc','Locatie')}${th('code','Stelling · vak · laag')}${th('stock','Totaal','n')}${th('out','Uit','n')}${th('resv','Gereserveerd','n')}${th('free','Vrij','n')}<th></th></tr></thead><tbody>`;
-  for(const id of list){const a=cat[id],u=U[id],st=n(a.stock),free=st-u.out-u.resv,ok=counted(a);
-   h+=`<tr data-aid="${esc(id)}"><td class="vart">${thumb(a,id,'vth')}<div><b>${esc(a.name)}</b><small class="dim" style="display:block;font-size:13px">${esc(TYPES[a.type]||'')}${isHuur(a)&&a.verh?' · '+esc(a.verh):''}${n(a.buy)?' · bijkopen: '+n(a.buy):''}</small>${onlyTag(a)}</div></td>
+  for(const id of list){const a=cat[id],u=U[id],st=n(a.stock),free=st-u.out-u.resv-u.def,ok=counted(a);
+   h+=`<tr data-aid="${esc(id)}"><td class="vart">${thumb(a,id,'vth')}<div><b>${esc(a.name)}</b><small class="dim" style="display:block;font-size:13px">${esc(TYPES[a.type]||'')}${isHuur(a)&&a.verh?' · '+esc(a.verh):''}${n(a.buy)?' · bijkopen: '+n(a.buy):''}${u.lend?' · uitgeleend: '+u.lend:''}${u.def?' · kapot: '+u.def:''}</small>${onlyTag(a)}</div></td>
    <td>${esc(a.cat||'')}</td>
    <td><input class="inp" data-f="loc" value="${esc(a.loc||'')}" aria-label="Locatie"></td>
    <td>${isLoods(a)?codeSel(a,false):'<span class="dim">n.v.t.</span>'}</td>
@@ -302,6 +316,52 @@ function ovTsv(){const D=ovData(),rows=ovRows(D),c=v=>String(v??'').replace(/[\t
  const out=[['Artikel','Categorie','In bezit',...D.evs.map(P=>P.name+(P.start?' ('+fmtD(P.start,P.end)+')':'')),'Gevraagd','Piek tegelijk','Status','Bijkopen'].map(c).join('\t')];
  for(const r of rows)out.push([r.a.name,r.a.cat||'',isHuur(r.a)?'huur':counted(r.a)?n(r.a.stock):'',...r.cells.map(x=>x?x.q:''),r.tot,r.ok?r.peak:'',ovStatus(r),n(r.a.buy)||''].map(c).join('\t'));
  return out.join('\n')}
+
+/* ---------- gekoppelde artikelen ---------- */
+function relMissing(P,id){return relOf(cat[id]).filter(x=>allowed(cat[x],P)&&(!P.lines?.[x]||(!lv(P,x,'q')&&!lv(P,x,'p'))))}
+function addRel(pidX,ids){const P=proj(pidX);if(!P||!ids.length)return;const patch={};for(const x of ids)patch[x]=P.lines?.[x]?{q:1}:{q:1,p:0,r:0,l:0,n:''};
+ return queue('projects/'+pidX,()=>db.collection('projects').doc(pidX).update({lines:patch})).then(()=>{toast(ids.length===1?cat[ids[0]].name+' toegevoegd':ids.length+' artikelen toegevoegd');kickSync(pidX)})}
+
+/* ---------- uitleen buiten een weekend om, en kapot ----------
+   ledger/main is alleen voor beheerders leesbaar. De aantallen worden bijgehouden in de catalogus, zodat ze meetellen in wat er vrij is. */
+let ledger={loans:{},defs:{}},ledgerExists=false,ledgerLoaded=false,ledAll=false,recT;
+const ledList=k=>Object.entries(ledger[k]||{}).filter(([,v])=>v&&v.aid&&!v.x).map(([id,v])=>Object.assign({id},v)).sort((a,b)=>cmpv(b.at||'',a.at||''));
+const loanOpen=l=>!l.back&&n(l.n)>0,defOpen=d=>(d.st||'open')==='open';
+function saveLedger(patch){const ref=db.doc('ledger/main');return queue('ledger/main',()=>ledgerExists?ref.update(patch):ref.set(patch).then(()=>{ledgerExists=true}))}
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+function reconcile(){clearTimeout(recT);recT=setTimeout(()=>{if(!isAdmin()||!ledgerLoaded||!catExists||!db)return;const want={};
+  for(const l of ledList('loans'))if(loanOpen(l)&&cat[l.aid])(want[l.aid]=want[l.aid]||{lend:{},def:0}).lend[l.id]={n:n(l.n),to:l.to||''};
+  for(const d of ledList('defs'))if(defOpen(d)&&cat[d.aid])(want[d.aid]=want[d.aid]||{lend:{},def:0}).def+=n(d.n);
+  const patch={};
+  for(const id in cat){const w=want[id]||{lend:{},def:0},cur=cat[id].lend&&typeof cat[id].lend==='object'?cat[id].lend:{},p={};let ch=false;const lp={};
+   for(const k in w.lend){const c=cur[k];if(!c||n(c.n)!==w.lend[k].n||(c.to||'')!==w.lend[k].to){lp[k]=w.lend[k];ch=true}}
+   for(const k in cur)if(!w.lend[k]&&n(cur[k]&&cur[k].n)>0){lp[k]={n:0,to:''};ch=true}
+   if(ch)p.lend=lp;if(defN(cat[id])!==w.def)p.def=w.def;if(Object.keys(p).length)patch[id]=p}
+  if(Object.keys(patch).length)saveItems(patch)},250)}
+const artOpts=()=>`<datalist id="lart">${Object.values(cat).sort((a,b)=>cmpv(a.name,b.name)).map(a=>`<option value="${esc(a.name+' · '+a.cat)}">`).join('')}</datalist>`;
+const artVal=id=>cat[id]?cat[id].name+' · '+cat[id].cat:'';
+function loanDialog(aid){dialog(`<h2>Uitleen</h2><p>Voor iets dat buiten een weekend om wordt opgehaald.</p><label>Artikel<input class="inp" name="art" list="lart" required value="${esc(artVal(aid))}" placeholder="Typ om te zoeken"></label>${artOpts()}
+  <div class="two"><label>Aantal<input class="inp" name="n" inputmode="numeric" value="1"></label><label>Terug uiterlijk <small>(leeg = onbekend)</small><input class="inp" type="date" name="to" min="${today}"></label></div>
+  <label>Door wie <small>(alleen de naam)</small><input class="inp" name="who" required autocomplete="off"></label><label>Waarvoor <small>(mag leeg)</small><input class="inp" name="note"></label>`,fd=>{
+  const x=artByLabel(fd.art),k=n(fd.n),who=(fd.who||'').trim().slice(0,80);if(!x)return toast('Kies een artikel uit de lijst.');if(!k)return toast('Vul een aantal in.');if(!who)return toast('Vul in wie het meeneemt.');
+  saveLedger({loans:{[newId()]:{aid:x,n:k,who,from:today,to:fd.to||'',note:(fd.note||'').trim().slice(0,300),by:me.id,at:new Date().toISOString(),back:''}}}).then(()=>toast(k+' × '+cat[x].name+' uitgeleend aan '+who+'.'))})}
+function defDialog(aid){dialog(`<h2>Kapot melden</h2><p>Kapotte stuks tellen niet meer mee als vrij, tot ze gerepareerd of afgeschreven zijn.</p><label>Artikel<input class="inp" name="art" list="lart" required value="${esc(artVal(aid))}" placeholder="Typ om te zoeken"></label>${artOpts()}
+  <label>Aantal<input class="inp" name="n" inputmode="numeric" value="1"></label><label>Wat is er mis<input class="inp" name="note" required></label>`,fd=>{
+  const x=artByLabel(fd.art),k=n(fd.n);if(!x)return toast('Kies een artikel uit de lijst.');if(!k)return toast('Vul een aantal in.');
+  saveLedger({defs:{[newId()]:{aid:x,n:k,note:(fd.note||'').trim().slice(0,300),by:me.id,at:new Date().toISOString(),st:'open',done:''}}}).then(()=>toast(k+' × '+cat[x].name+' als kapot gemeld.'))})}
+function listLedger(){const L=$('#list'),ln=ledList('loans'),df=ledList('defs'),lo=ln.filter(loanOpen),dop=df.filter(defOpen),late=lo.filter(l=>l.to&&l.to<today);
+ const sum=l=>l.reduce((t,x)=>t+n(x.n),0);
+ $('#head').innerHTML=`<div class="k"><div><b>${sum(lo)}</b><span>stuks uitgeleend, ${lo.length} keer</span></div><div><b${late.length?' class="c-red"':''}>${late.length}</b><span>te laat terug</span></div><div><b>${sum(dop)}</b><span>stuks kapot</span></div></div>`;
+ const an=x=>cat[x.aid]?`<a href="#a-${esc(x.aid)}">${esc(cat[x.aid].name)}</a>`:'<span class="dim">verwijderd artikel</span>';
+ const lrow=l=>{const open=loanOpen(l),lt=open&&l.to&&l.to<today;return`<div class="lrow${open?'':' off'}" data-lid="${esc(l.id)}"><div class="la"><b>${n(l.n)} × ${an(l)}</b><small>${esc(l.who||'')}${l.note?' · '+esc(l.note):''}</small></div>
+   <div class="lw"><span>sinds ${esc(fmtS(l.from))}</span>${open?(l.to?`<span${lt?' class="c-red"':''}>${lt?'te laat, moest terug op ':'terug uiterlijk '}${esc(fmtS(l.to))}</span>`:'<span class="dim">geen einddatum</span>'):`<span class="dim">terug op ${esc(fmtS(l.back))}</span>`}</div>
+   <div class="acts">${open?'<button class="btn" data-act="lback">Terug</button>':''}<button class="x" data-act="lx" aria-label="Uitleen verwijderen">×</button></div></div>`};
+ const drow=d=>{const open=defOpen(d);return`<div class="lrow${open?'':' off'}" data-did="${esc(d.id)}"><div class="la"><b>${n(d.n)} × ${an(d)}</b><small>${esc(d.note||'')}</small></div>
+   <div class="lw"><span>gemeld op ${esc(fmtS((d.at||'').slice(0,10)))} door ${esc(pname(d.by||''))}</span>${open?'':`<span class="dim">${d.st==='rep'?'gerepareerd':'afgeschreven'} op ${esc(fmtS(d.done))}</span>`}</div>
+   <div class="acts">${open?'<button class="btn" data-act="drep">Gerepareerd</button><button class="btn" data-act="dweg">Afschrijven</button>':''}<button class="x" data-act="dx" aria-label="Melding verwijderen">×</button></div></div>`};
+ const a=ledAll?ln:lo,b=ledAll?df:dop;
+ L.innerHTML=`<section class="lsec"><h2>Uitgeleend</h2>${a.length?a.map(lrow).join(''):'<p class="dim">Er is nu niets uitgeleend buiten een weekend om.</p>'}</section>
+  <section class="lsec"><h2>Kapot</h2>${b.length?b.map(drow).join(''):'<p class="dim">Er staat nu niets als kapot gemeld.</p>'}</section>`}
 
 /* ---------- opmerkingen van beheerders ----------
    Eén document (notes/main) dat de database alleen aan beheerders laat zien. */
@@ -378,7 +438,12 @@ function renderArticle(id){const L=$('#list'),a=cat[id],adm=isAdmin();
   <div class="aph">${photo(a,'big')}${camBtns}</div>
   <div class="afl">
    <h1>${esc(a.name)}</h1>
-   <div class="k"><div><b>${ok?st-u.out-u.resv:'—'}</b><span>vrij</span></div><div><b>${ok?st:'—'}</b><span>totaal</span></div><div><b>${u.out}</b><span>uit</span></div><div><b>${u.resv}</b><span>gereserveerd</span></div></div>
+   <div class="k"><div><b>${ok?st-u.out-u.resv-u.def:'—'}</b><span>vrij</span></div><div><b>${ok?st:'—'}</b><span>totaal</span></div><div><b>${u.out}</b><span>uit</span></div><div><b>${u.resv}</b><span>gereserveerd</span></div></div>
+   ${u.lend||u.def?`<p class="help" style="margin:0">Hiervan ${esc(offTxt(u.lend,u.def))}${adm?' · <a href="#uitleen">bekijken</a>':''}.</p>`:''}
+   ${adm?`<div class="bar-row" style="margin:0"><button class="btn" data-act="lnew">Uitlenen</button><button class="btn" data-act="dnew">Kapot melden</button></div>`:''}
+   <div class="lc"><span class="lct">Hoort erbij <small>(wie dit artikel meeneemt, heeft deze ook nodig)</small></span>
+    <div class="rels">${relOf(a).map(x=>`<span class="relc"><a href="#a-${esc(x)}">${esc(cat[x].name)}</a>${adm?`<button type="button" class="x" data-act="relx" data-rid="${esc(x)}" aria-label="${esc(cat[x].name)} loskoppelen">×</button>`:''}</span>`).join('')||'<span class="dim">Nog niets gekoppeld.</span>'}</div>
+    ${adm?`<input class="inp" id="reladd" list="rels" placeholder="+ Artikel koppelen (typ om te zoeken)" aria-label="Artikel koppelen"><datalist id="rels">${Object.entries(cat).filter(([x])=>x!==id&&!relOf(a).includes(x)).map(([,b])=>`<option value="${esc(b.name+' · '+b.cat)}">`).join('')}</datalist>`:''}</div>
    <label>Naam<input class="inp" data-f="name" value="${esc(a.name)}"></label>
    <label>Omschrijving<textarea class="inp" data-f="desc" rows="3" placeholder="Wat is het, waar let je op, wat hoort erbij?">${esc(a.desc||'')}</textarea></label>
    <div class="two"><label>Gewicht (kg)<input class="inp" data-f="kg" inputmode="decimal" placeholder="bv. 2,5" value="${a.kg==null?'':esc(String(a.kg).replace('.',','))}"></label>
@@ -520,13 +585,15 @@ function listLines(P){const ro=!!P.closed,L=$('#list');if(mode==='laden')return 
  let h='';for(const[c,list]of G){h+=`<section class="grp">${c?`<h2>${esc(c)}<small>${list.length}</small></h2>`:''}`;
   for(const id of list){const a=art(id),ln=P.lines[id]||{},q=lv(P,id,'q'),p=lv(P,id,'p'),r=rv(P,id),l=lv(P,id,'l');
    const bad=!allowed(a,P);const decTag=ln.dec==='afw'?` <span class="only bad">Aangepast door de beheerder: ${n(ln.req)} gevraagd, ${q} toegekend${ln.dn?' · '+esc(ln.dn):''}</span>`:'';
-   const sub=[TYPES[a.type]||'',isHuur(a)&&mode==='terug'?'terug naar '+(a.verh?esc(a.verh):'verhuurder'):'',ln.n?esc(ln.n):''].filter(Boolean).join(' · ')+(bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:'')+decTag;
+   const rl=relOf(a),miss=rl.filter(x=>!P.lines?.[x]||(!lv(P,x,'q')&&!lv(P,x,'p'))),rnm=l=>l.map(x=>esc(cat[x].name)).join(', ');
+   const relTag=!rl.length?'':miss.length?` <span class="only bad">Hoort erbij, staat niet op de lijst: ${rnm(miss)}</span>${mode==='plan'&&!ro?` <button type="button" class="btn rfix" data-act="relfix">Toevoegen</button>`:''}`:mode!=='plan'?` <span class="only">Hoort erbij: ${rnm(rl)}</span>`:'';
+   const sub=[TYPES[a.type]||'',isHuur(a)&&mode==='terug'?'terug naar '+(a.verh?esc(a.verh):'verhuurder'):'',ln.n?esc(ln.n):''].filter(Boolean).join(' · ')+(bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:'')+decTag+relTag;
    let mid='',acts='',done=false,dev=bad,lvl='';
    if(mode==='plan'){
     if(!P.template&&isHuur(a)){const o=!!ln.ord;mid=`<div class="meta huur"><span class="hv">${a.verh?esc(a.verh):'Verhuurder nog onbekend'}</span>${a.vcon?`<span class="why">${esc(a.vcon)}</span>`:''}${o?`<span class="why">besteld op ${esc(fmtS(ln.ord))}</span>`:''}</div>`;
      if(!o)lvl='hu'}
     else if(!P.template){const ck=check(id,P);
-     if(ck){lvl=ck.lvl;const why=ck.lvl==='red'?`tekort ${ck.q-ck.av}${ck.ow.length?' · bij '+ck.ow.map(o=>esc(o.name)).join(', '):''}`:ck.lvl==='or'?`${ck.before} nog bij ${ck.bw.map(o=>esc(o.name)+' (t/m '+fmtS(o.end||o.start)+')').join(', ')}`:ck.block?`${ck.block} elders`:'';
+     if(ck){lvl=ck.lvl;const why=ck.lvl==='red'?`tekort ${ck.q-ck.av}${ck.ow.length?' · bij '+ck.ow.map(o=>esc(o.name)).join(', '):''}${ck.x?' · '+ck.x:''}`:ck.lvl==='or'?`${ck.before} nog bij ${ck.bw.map(o=>esc(o.name)+' (t/m '+fmtS(o.end||o.start)+')').join(', ')}`:ck.block?`${ck.block} elders`:'';
       mid=`<div class="meta lv-${ck.lvl||'ok'}"><span class="num">${ck.av}</span>vrij${why?`<span class="why">${why}</span>`:''}</div>`}
      else{const u=usage(id,P),av=n(a.stock)-u.block,ok=counted(a);
       mid=ok?`<div class="meta${q>av?' warn':''}"><span class="num">${av}</span>vrij${u.block?` (${u.block} elders)`:''}</div>`:`<div class="meta"><span class="num">—</span>niet geteld</div>`}}
@@ -535,7 +602,7 @@ function listLines(P){const ro=!!P.closed,L=$('#list');if(mode==='laden')return 
     acts=stepper('p',p,ro,'Gepickt')+(ro?'':`<button class="tick${done?' on':''}" data-act="all" aria-pressed="${done}" title="${done?'Terugzetten op 0':'Alles gepickt'}" aria-label="${esc(a.name)} compleet"><i></i></button>`)}
    else{const over=r+l>p,miss=r+l<p;dev=l>0||over||miss;mid=`<div class="meta${over||miss?' warn':''}"><span class="num">${p}</span>${over?'te veel':miss?(p-r-l)+' onbekend':'mee'}</div>`;
     acts=stepper('r',r,ro,'Terug')+stepper('l',l,ro,a.type==='verbruik'?'Verbruikt':'Kapot/zoek')}
-   h+=`<div class="row${done?' done':''}${dev?' dev':''}${lvl?' lv-'+lvl:''}" data-aid="${esc(id)}"><div class="nm">${thumb(a,id,'pth')}<b>${codeTag(a)}${esc(a.name)}</b>${mode==='plan'&&!ro?`<small>${esc(TYPES[a.type]||'')}${bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:''}${decTag}</small><input class="inp ni" data-f="n" value="${esc(ln.n||'')}" placeholder="Opmerking" aria-label="Opmerking">`:`<small>${sub}</small>`}</div>${mid||'<div></div>'}<div class="acts">${acts}</div></div>`}
+   h+=`<div class="row${done?' done':''}${dev?' dev':''}${lvl?' lv-'+lvl:''}" data-aid="${esc(id)}"><div class="nm">${thumb(a,id,'pth')}<b>${codeTag(a)}${esc(a.name)}</b>${mode==='plan'&&!ro?`<small>${esc(TYPES[a.type]||'')}${bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:''}${decTag}${relTag}</small><input class="inp ni" data-f="n" value="${esc(ln.n||'')}" placeholder="Opmerking" aria-label="Opmerking">`:`<small>${sub}</small>`}</div>${mid||'<div></div>'}<div class="acts">${acts}</div></div>`}
   h+='</section>'}
  L.innerHTML=h}
 
@@ -604,6 +671,18 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
  if(act==='ovcopy'){const t=ovTsv();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Gekopieerd. Plak het in Google Sheets of Excel.')).catch(()=>toast('Kopiëren lukt in deze weergave niet.'));return}
  /* profielen */
  if(act==='radd'){if(!needDb())return;const em=($('#pem').value||'').trim().toLowerCase(),nm=($('#pnm').value||'').trim();if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em))return toast('Vul een geldig e-mailadres in.');if(roles[em])return toast('Dit e-mailadres heeft al een profiel.');saveRole(em,{role:'fl',events:[],name:nm}).then(()=>{$('#pem').value='';$('#pnm').value='';toast('Profiel toegevoegd. Vink aan welk weekend erbij hoort en stuur de link van de app door.')});return}
+ if(act==='relfix'){const rid=b.closest('[data-aid]')?.dataset.aid,P=proj(pid);if(!db||!P||!canSee(P)||!cat[rid])return;addRel(P.id,relMissing(P,rid));return}
+ if(act==='relx'){if(!needDb()||!cat[pid])return;saveItems({[pid]:{rel:relOf(cat[pid]).filter(x=>x!==b.dataset.rid)}});return}
+ if(act==='lnew'){if(!needDb())return;loanDialog(route==='artikel'?pid:'');return}
+ if(act==='dnew'){if(!needDb())return;defDialog(route==='artikel'?pid:'');return}
+ if(act==='lback'||act==='lx'){if(!needDb())return;const id=b.closest('[data-lid]').dataset.lid,l=(ledger.loans||{})[id];if(!l)return;const nm=cat[l.aid]?cat[l.aid].name:'artikel';
+  if(act==='lx'){dialog(`<h2>Uitleen verwijderen?</h2><p>${n(l.n)} × ${esc(nm)}, ${esc(l.who||'')}. Gebruik dit alleen voor een vergissing; kies anders Terug.</p>`,()=>saveLedger({loans:{[id]:{x:true}}}));return}
+  dialog(`<h2>Terug in de loods</h2><p>${esc(nm)}, meegenomen door ${esc(l.who||'')}.</p><label>Aantal terug <small>(van ${n(l.n)})</small><input class="inp" name="k" inputmode="numeric" value="${n(l.n)}"></label>`,fd=>{const k=Math.min(n(fd.k),n(l.n));if(!k)return;
+   saveLedger({loans:{[id]:k>=n(l.n)?{back:today}:{n:n(l.n)-k}}}).then(()=>toast(k>=n(l.n)?'Terug gezet.':k+' terug, '+(n(l.n)-k)+' nog uit.'))});return}
+ if(act==='drep'||act==='dweg'||act==='dx'){if(!needDb())return;const id=b.closest('[data-did]').dataset.did,d=(ledger.defs||{})[id];if(!d)return;const a=cat[d.aid],nm=a?a.name:'artikel';
+  if(act==='dx'){dialog(`<h2>Melding verwijderen?</h2><p>${n(d.n)} × ${esc(nm)}. Gebruik dit alleen voor een vergissing.</p>`,()=>saveLedger({defs:{[id]:{x:true}}}));return}
+  if(act==='drep'){dialog(`<h2>Gerepareerd?</h2><p>${n(d.n)} × ${esc(nm)} telt daarna weer mee als vrij.</p>`,()=>saveLedger({defs:{[id]:{st:'rep',done:today}}}).then(()=>toast('Weer beschikbaar.')));return}
+  dialog(`<h2>Afschrijven?</h2><p>${n(d.n)} × ${esc(nm)} gaat van de voorraad af${a&&counted(a)?`: van ${n(a.stock)} naar ${Math.max(0,n(a.stock)-n(d.n))}`:''}.</p>`,()=>{saveLedger({defs:{[id]:{st:'weg',done:today}}}).then(()=>{if(a&&counted(a))saveItems({[d.aid]:{stock:Math.max(0,n(a.stock)-n(d.n))}});toast('Afgeschreven.')})});return}
  if(act==='nadd'){if(!needDb())return;const tx=$('#ntx'),t=(tx.value||'').trim();if(!t){tx.focus();return toast('Typ eerst een opmerking.')}addNote(t,$('#npid').value,'','').then(()=>{tx.value='';toast('Opmerking geplaatst.')});return}
  if(act==='ndel'){if(!needDb())return;const id=b.closest('[data-nid]').dataset.nid,x=notes[id];if(!x||(x.by!==me.id&&!isSuper()))return;dialog(`<h2>Opmerking verwijderen?</h2><p>${esc(x.t.slice(0,200))}</p>`,()=>{saveNote(id,{x:true,t:''})});return}
  if(act==='rdel'){if(!needDb())return;const uid=b.closest('[data-uid]').dataset.uid;if(uid===me.id)return toast('Je eigen profiel kun je niet intrekken.');dialog(`<h2>Profiel intrekken?</h2><p>${esc(pname(uid))} ziet daarna geen weekenden meer in deze app.</p>`,()=>{queue('roles/'+uid,()=>db.collection('roles').doc(uid).delete())});return}
@@ -689,6 +768,8 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
 });
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='nflt'){nfilter=t.value;renderDyn();return}
+ if(t.id==='lall'){ledAll=t.checked;renderDyn();return}
+ if(t.id==='reladd'){const a=cat[pid],x=artByLabel(t.value);t.value='';if(!isAdmin()||!a||route!=='artikel')return;if(!x||x===pid)return toast('Kies een ander artikel uit de lijst.');t.blur();saveItems({[pid]:{rel:[...new Set([...relOf(a),x])]}}).then(()=>toast(cat[x].name+' gekoppeld.'));return}
  const admOnly=t.classList.contains('rsup')||t.classList.contains('klup')||t.classList.contains('cam')||!!t.dataset.vf||t.classList.contains('kk')||(t.dataset.p&&t.closest('.cs'))||((route==='artikel'||route==='voorraad')&&!!t.dataset.f)||!!t.dataset.rf||t.classList.contains('rev');
  if(admOnly&&!isAdmin())return;
  if(t.classList.contains('rsup')){const uid=t.closest('[data-uid]').dataset.uid,cur=roles[uid];if(!cur||uid===me.id||!isSuper())return;saveRole(uid,{role:'beheerder',events:cur.events,super:t.checked});return}
@@ -720,7 +801,9 @@ document.addEventListener('change',e=>{const t=e.target;
   if(!id||!P||!canSee(P))return toast('Kies een artikel uit de lijst, of laat het eerst aanmaken bij Voorraad.');
   if(P.lines?.[id]&&!hiddenLine(P,id))return toast('Staat al op de lijst');
   if(!allowed(cat[id],P))return toast('Dit artikel hoort alleen bij: '+onlyOf(cat[id]).join(', '));
-  saveLine(P.id,id,P.lines?.[id]?{q:1}:{q:1,p:0,r:0,l:0,n:''}).then(()=>{toast(cat[id].name+' toegevoegd');kickSync(P.id)});return}
+  saveLine(P.id,id,P.lines?.[id]?{q:1}:{q:1,p:0,r:0,l:0,n:''}).then(()=>{toast(cat[id].name+' toegevoegd');kickSync(P.id)});
+  const ms=relMissing(P,id);if(ms.length)dialog(`<h2>Hoort er ook bij</h2><p>Wie <b>${esc(cat[id].name)}</b> meeneemt, heeft deze ook nodig. Vink uit wat je niet wilt toevoegen.</p>${ms.map(x=>`<label class="chk" style="color:var(--ink);font-size:16px;display:flex"><input type="checkbox" name="r_${esc(x)}" checked> ${esc(cat[x].name)}</label>`).join('')}`,fd=>addRel(P.id,ms.filter(x=>fd['r_'+x])));
+  return}
  const f=t.dataset.f,row=t.closest('[data-aid]');if(!f||!row||!db)return;const aid=row.dataset.aid;
  if(f==='loc'&&(route==='artikel'||route==='voorraad')){const v=t.value.trim(),l=v.toLowerCase();const lc=t.closest('.two')?.querySelector('.lc');if(lc)lc.style.display=(!l||l==='loods')?'':'none';saveItems({[aid]:(!l||l==='loods')?{loc:v}:{loc:v,code:''}});return}
  if(route==='artikel'){let v=t.value.trim();
@@ -755,9 +838,10 @@ parseHash();shell();
  const done=fc=>{if(!fc&&++got>=1){clearTimeout(t);note('')}};
  const auth=()=>{const was=authReady,r0=was?myRole()+'|'+myEvents().join(','):'';return()=>{authReady=true;if(!was||r0!==myRole()+'|'+myEvents().join(','))shell();else refresh()}};
  db.collection('roles').onSnapshot(s=>{const fin=auth();roles={};for(const d of s.docs)roles[d.id]=d.data();fin()},()=>{const fin=auth();roles={};fin()});
- db.doc('catalog/main').onSnapshot(s=>{catExists=s.exists;const it=(s.exists&&s.data().items)||{};cat={};for(const k in it)if(it[k]&&it[k].name)cat[k]=it[k];ready=true;done(s.metadata.fromCache);refresh()},
+ db.doc('catalog/main').onSnapshot(s=>{catExists=s.exists;const it=(s.exists&&s.data().items)||{};cat={};for(const k in it)if(it[k]&&it[k].name)cat[k]=it[k];ready=true;done(s.metadata.fromCache);reconcile();refresh()},
   e=>{clearTimeout(t);note('De catalogus kan niet geladen worden.')});
  db.doc('config/main').onSnapshot(s=>{cfgExists=s.exists;const k=s.exists&&s.data().kinds;kinds=Array.isArray(k)?k.filter(x=>typeof x==='string'&&x):[];const m=s.exists&&s.data().kb;kb=m&&typeof m==='object'?m:{};const kl=s.exists&&s.data().klogo;klogo=kl&&typeof kl==='object'?kl:{};const vv=s.exists&&s.data().veh;vehs=vv&&typeof vv==='object'?vv:{};const uu=s.exists&&s.data().unload;unload=Array.isArray(uu)?uu.filter(x=>typeof x==='string'):[];refresh()},()=>{});
+ db.doc('ledger/main').onSnapshot(s=>{ledgerExists=s.exists;const d=s.exists?s.data():{};ledger={loans:(d&&d.loans)||{},defs:(d&&d.defs)||{}};ledgerLoaded=true;reconcile();if(route==='uitleen')refresh()},()=>{});
  db.doc('notes/main').onSnapshot(s=>{notesExists=s.exists;const it=s.exists&&s.data().items;notes=it&&typeof it==='object'?it:{};if(route==='opmerkingen')refresh()},()=>{});
  db.collection('projects').onSnapshot(s=>{projects=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready=true;done(s.metadata.fromCache);refresh()},
   e=>{clearTimeout(t);note('De events kunnen niet geladen worden.')});
