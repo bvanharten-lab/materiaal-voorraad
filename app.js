@@ -630,6 +630,30 @@ function closeZoom(){const z=$('#zv');if(!z.classList.contains('on'))return;z.cl
  z.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0;if(e.touches.length||moved||e.target.id!=='zim')return;const now=Date.now(),t=e.changedTouches[0];if(now-lastTap<320){e.preventDefault();lastTap=0;zoomTo(zw>100?100:250,t.clientX,t.clientY)}else lastTap=now},{passive:false});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom()});window.addEventListener('hashchange',closeZoom)})();
 
+/* ---------- zoeksuggesties vanaf 3 tekens ----------
+   Vervangt de suggesties van de browser bij elk zoekveld met een keuzelijst: dezelfde werking op telefoon en computer. */
+(()=>{const MIN=3,MAX=12;let box=null,inp=null,items=[],idx=0;
+ const close=()=>{if(box){box.remove();box=null}inp=null;items=[]};
+ const place=()=>{if(!box||!inp)return;const r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.width=r.width+'px';const below=window.innerHeight-r.bottom,up=below<220&&r.top>below;
+  box.style.top=up?'':r.bottom+'px';box.style.bottom=up?(window.innerHeight-r.top)+'px':'';box.style.maxHeight=Math.max(140,(up?r.top:below)-12)+'px'};
+ const pick=v=>{const el=inp;close();if(!el)return;el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+ function show(el){const dl=document.getElementById(el.dataset.acl||''),q=el.value.trim().toLowerCase();if(!dl||!q){close();return}
+  if(!box){box=document.createElement('div');box.className='acp';box.setAttribute('role','listbox');document.body.appendChild(box);
+   box.addEventListener('pointerdown',e=>e.preventDefault());box.addEventListener('mousedown',e=>e.preventDefault());
+   box.addEventListener('click',e=>{const o=e.target.closest('[data-v]');if(o)pick(o.dataset.v)})}
+  inp=el;const strict=!['cats','verhs'].includes(el.dataset.acl);idx=strict?0:-1;
+  if(q.length<MIN){items=[];box.innerHTML=`<div class="ach">Typ minstens ${MIN} tekens</div>`;place();return}
+  const tk=q.split(/\s+/),all=[...dl.options].map(o=>o.value).filter(v=>{const l=v.toLowerCase();return tk.every(t=>l.includes(t))});
+  all.sort((a,b)=>(a.toLowerCase().startsWith(q)?0:1)-(b.toLowerCase().startsWith(q)?0:1)||cmpv(a,b));items=all.slice(0,MAX);
+  box.innerHTML=items.length?items.map((v,i)=>{const k=v.lastIndexOf(' · ');return`<button type="button" role="option" class="aco${i===idx?' on':''}" data-v="${esc(v)}"><b>${esc(k>0?v.slice(0,k):v)}</b>${k>0?`<small>${esc(v.slice(k+3))}</small>`:''}</button>`}).join('')+(all.length>MAX?`<div class="ach">nog ${all.length-MAX} meer, typ verder</div>`:''):'<div class="ach">Niets gevonden</div>';place()}
+ document.addEventListener('focusin',e=>{const t=e.target;if(t.tagName!=='INPUT')return;if(t.hasAttribute('list')){t.dataset.acl=t.getAttribute('list');t.removeAttribute('list');t.setAttribute('autocomplete','off')}if(t.dataset.acl)show(t)});
+ document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.acl)show(e.target)});
+ document.addEventListener('focusout',e=>{if(e.target===inp)setTimeout(()=>{if(document.activeElement!==inp)close()},120)});
+ document.addEventListener('keydown',e=>{if(!box||e.target!==inp)return;if(e.key==='Escape'){e.stopPropagation();close();return}if(!items.length)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();idx=idx<0?(e.key==='ArrowDown'?0:items.length-1):(idx+(e.key==='ArrowDown'?1:items.length-1))%items.length;[...box.querySelectorAll('.aco')].forEach((o,i)=>o.classList.toggle('on',i===idx));box.querySelectorAll('.aco')[idx]?.scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'&&idx>=0){e.preventDefault();pick(items[idx])}},true);
+ window.addEventListener('resize',place);window.addEventListener('scroll',place,true);window.addEventListener('hashchange',close)})();
+
 /* ---------- dialogs ---------- */
 let onOk=null;
 function dialog(html,fn){$('#dlgf').innerHTML=html+`<div class="bar-row" style="justify-content:flex-end;margin:4px 0 0"><button type="button" class="btn" data-act="cancel">Annuleren</button><button class="btn pri" type="submit">OK</button></div>`;onOk=fn;$('#dlg').classList.add('on');setTimeout(()=>$('#dlgf').querySelector('input,select,button')?.focus(),30)}
