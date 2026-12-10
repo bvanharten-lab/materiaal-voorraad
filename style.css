@@ -343,3 +343,9 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5;font:inherit;font-s
 .alr b{font-weight:600}.alr .go{font-weight:600;border-bottom:2px solid var(--line);padding-bottom:2px}
 .alr:hover .go{color:var(--red);border-color:var(--red)}
 @media(max-width:700px){.alr{grid-template-columns:1fr auto}.alr .dim{grid-column:1}.mal{margin-left:0;width:100%}}
+/* zoeksuggesties */
+.acp{position:fixed;z-index:30;overflow:auto;background:light-dark(#fff,#111);color:var(--ink);border:2px solid var(--line);border-top-width:1px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.aco{display:flex;gap:12px;align-items:baseline;justify-content:space-between;width:100%;min-height:44px;padding:8px 12px;border:0;border-top:1px solid var(--hair);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.aco:first-child{border-top:0}.aco b{font-weight:600}.aco small{color:var(--mute);font-size:13px;white-space:nowrap}
+.aco.on,.aco:hover{background:light-dark(#e6e6e6,rgba(255,255,255,.14))}
+.ach{padding:10px 12px;font-size:14px;color:var(--mute)}
