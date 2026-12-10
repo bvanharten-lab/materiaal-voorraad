@@ -108,7 +108,8 @@ function mergePlan_(P, ps, cat) {
   for (a in lines) {
     if (seen[a] || !cat[a]) continue;
     var q = n_(lines[a].q); if (!q) continue;
-    if (synced_(P, lines[a])) gone.push(a); else add.push(a);
+    // Stond al eens in de sheet maar de rij is weg: alleen opnieuw bijschrijven als het aantal in de app sindsdien is gewijzigd.
+    if (synced_(P, lines[a]) && q === n_(lines[a].sq)) gone.push(a); else add.push(a);
   }
   return { patch: patch, writes: writes, unm: unm, conf: conf, add: add, gone: gone, pulled: pulled, pushed: pushed, renamed: renamed };
 }
@@ -120,6 +121,16 @@ function appendRows_(P, m, fmt, ps, cat) {
 }
 
 /* ---------- Google Sheets en database ---------- */
+function placeRows_(P, m, ps, cat) {
+  var lastOf = {}, lastCat = 0;
+  ps.entries.forEach(function (e) { var c = cell_(e.cat).toLowerCase(); if (!c) return; if (!lastOf[c] || e.row > lastOf[c]) lastOf[c] = e.row; if (e.row > lastCat) lastCat = e.row; });
+  var out = m.add.map(function (a) {
+    var x = cat[a], c = cell_(x.cat).toLowerCase();
+    return { after: lastOf[c] || lastCat || ps.last, row: [x.name, n_(P.lines[a].q), x.cat || '', P.lines[a].n || ''] };
+  });
+  out.sort(function (p, q) { return q.after - p.after; });
+  return out;
+}
 function prop_(k) { var v = PropertiesService.getScriptProperties().getProperty(k); if (!v) throw new Error('Scripteigenschap ontbreekt: ' + k); return v; }
 function api_(method, path, body) {
   var key = prop_('SERVICE_KEY');
@@ -151,9 +162,14 @@ function syncOne_(id, P, cat) {
     patch = m.patch;
     if (m.add.length) {
       try {
-        var ap = appendRows_(P, m, fmt, ps, cat), need = ap.start + ap.rows.length - 1 - sh.getMaxRows();
-        if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
-        sh.getRange(ap.start, 1, ap.rows.length, ap.rows[0].length).setValues(ap.rows);
+        if (fmt === 'B') {
+          // Nieuwe regel onder de laatste regel van dezelfde categorie, zodat hij op zijn plek en binnen het filter staat.
+          placeRows_(P, m, ps, cat).forEach(function (x) { sh.insertRowAfter(x.after); sh.getRange(x.after + 1, 1, 1, x.row.length).setValues([x.row]); });
+        } else {
+          var ap = appendRows_(P, m, fmt, ps, cat), need = ap.start + ap.rows.length - 1 - sh.getMaxRows();
+          if (need > 0) sh.insertRowsAfter(sh.getMaxRows(), need);
+          sh.getRange(ap.start, 1, ap.rows.length, ap.rows[0].length).setValues(ap.rows);
+        }
         m.add.forEach(function (a) { var q = n_(P.lines[a].q); patch[a] = { sv: String(q), sq: q, sk: P.sheet.k }; });
       } catch (e2) { state.addErr = m.add.length; }
     }
