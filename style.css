@@ -324,3 +324,40 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5;font:inherit;font-s
 .rels{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:4px 0}
 .relc{display:inline-flex;align-items:center}.relc .x{width:36px;height:36px;font-size:20px}
 .btn.rfix{min-height:0;font-size:14px;padding:2px 0 3px;margin-left:8px}
+
+/* meldingen: blokje bij het weekend, toelichting bij hover, en de verzamelpagina */
+.mode{align-items:flex-end}
+.mode a{position:relative}
+.tipb{display:none;position:absolute;left:0;top:calc(100% + 8px);z-index:6;width:min(440px,86vw);padding:14px 16px;background:light-dark(#000,#fff);color:light-dark(#fff,#000);font:400 14px/1.45 var(--body);text-transform:none;letter-spacing:0;border-radius:8px;white-space:normal}
+.tipb .c-red{color:#ff6b5e!important}.tipb .c-or{color:#ffa24a!important}
+.mode a:hover .tipb,.mode a:focus-visible .tipb{display:block}
+@media(hover:none){.mode a:hover .tipb{display:none}.mode a[aria-current]:active .tipb{display:block}}
+.mal{margin-left:auto;align-self:center}
+.malb{min-height:40px;padding:6px 12px;border:1px solid var(--line);background:none;color:var(--ink);font:600 14px/1 var(--body);cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.malb[aria-expanded=true]{background:var(--ink);color:light-dark(#fff,#000)}
+.malb b{background:var(--or);color:#000;min-width:22px;padding:4px 6px;text-align:center;font-weight:700}
+#apan{margin-top:16px;padding:4px 20px 20px;background:var(--win)}
+.lsec h2 small{font:400 16px var(--body);color:var(--mute);margin-left:8px}
+.alr{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:4px 24px;align-items:baseline;padding:12px 0;border-top:1px solid var(--hair);text-decoration:none;color:inherit}
+.lsec h2+.alr{border-top:2px solid var(--ink)}
+.alr b{font-weight:600}.alr .go{font-weight:600;border-bottom:2px solid var(--line);padding-bottom:2px}
+.alr:hover .go{color:var(--red);border-color:var(--red)}
+@media(max-width:700px){.alr{grid-template-columns:1fr auto}.alr .dim{grid-column:1}.mal{margin-left:0;width:100%}}
+/* zoeksuggesties */
+.acp{position:fixed;z-index:30;overflow:auto;background:light-dark(#fff,#111);color:var(--ink);border:2px solid var(--line);border-top-width:1px;box-shadow:0 12px 32px rgba(0,0,0,.35)}
+.aco{display:flex;gap:12px;align-items:baseline;justify-content:space-between;width:100%;min-height:44px;padding:8px 12px;border:0;border-top:1px solid var(--hair);background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.aco:first-child{border-top:0}.aco b{font-weight:600}.aco small{color:var(--mute);font-size:13px;white-space:nowrap}
+.aco.on,.aco:hover{background:light-dark(#e6e6e6,rgba(255,255,255,.14))}
+.ach{padding:10px 12px;font-size:14px;color:var(--mute)}
+
+/* menu Beheer, minder cijfers, eenvoud voor de facilitair leider */
+.bmenu{position:relative;display:inline-flex}
+.bmenu[hidden]{display:none}
+#bbtn{background:none;border:0;border-bottom:2px solid transparent;color:#fff;font:600 16px/inherit var(--body);padding:4px 0 6px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+#bbtn:hover{color:#ff0000}#bbtn[aria-current],#bbtn[aria-expanded=true]{color:#ff0000;border-color:#ff0000}
+#bbtn b{background:var(--or);color:#000;min-width:22px;padding:3px 6px;font-size:13px;line-height:1;text-align:center}
+.bdrop{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:12;min-width:220px;background:#000;border:1px solid rgba(255,255,255,.25);padding:8px 20px 12px;flex-direction:column;gap:2px}
+.bmenu.open .bdrop{display:flex}
+.bdrop a{padding:10px 0 8px}
+@media(max-width:640px){.bdrop{right:auto;left:0}}
+.kmore{display:inline-block;margin:8px 0 0;font-size:14px;color:var(--mute)}

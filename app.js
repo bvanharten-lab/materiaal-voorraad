@@ -14,6 +14,8 @@ let db=null,assets=null,user=null,mcp=null,busy=null,kinds=[],kb={},klogo={},kbu
 let me={id:null,isOwner:false,canEdit:false},roles={},authReady=false,profs={},ovAll=false,autoKey='';
 let route='projecten',pid=null,mode='plan',search='',ftype='',fstel='',onlyOpen=false,byLoc=false,onlyHuur=false,lastEv='',back=null,floc='',fcat='',srt={event:'cat',voorraad:'name',artikelen:'cat'},sdir={event:1,voorraad:1,artikelen:1},needRender=false;
 const pend={},timers={},queues={};
+let kAll=false,showClosed=false,flMore=false,autoDone=false,projLoaded=false;
+if(location.hash==='#overzicht')onlyOpen=true;
 
 const toastEl=$('#toast');let tt;
 function toast(m){toastEl.textContent=m;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),3200)}
@@ -37,7 +39,7 @@ const myEvents=()=>{const r=me.id&&roles[me.id];return r&&Array.isArray(r.events
 const canSee=P=>!!P&&!P.shadow&&(isAdmin()||(myRole()==='fl'&&!P.template&&myEvents().includes(P.id)));
 const visible=()=>projects.filter(canSee);
 const active=()=>projects.filter(P=>!P.template&&!P.closed).sort((a,b)=>cmpv(a.start||'~',b.start||'~')||cmpv(a.name,b.name));
-const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','uitleen','opmerkingen','profielen']);
+const ADMIN_ROUTES=new Set(['voorraad','soorten','laden','overzicht','uitleen','meldingen','opmerkingen','profielen']);
 const ADMIN_ACT=new Set(['newproj','newart','editart','rencat','addkind','kinds','kldel','vadd','vdel','uup','udown','kb','kdel','addk','rmphoto','editproj','delproj','linksheet','unlinksheet','ovcell','buy','bought','buyx','syncall','ovcopy','radd','rdel','unew','ladenset','nadd','ndel','lnew','lback','lx','dnew','drep','dweg','dx','relx']);
 function ensureProfiles(){}
 const pname=id=>(roles[id]&&roles[id].name)||id;
@@ -118,10 +120,11 @@ function syncPanel(P){if(P.template||P.closed)return'';const adm=isAdmin();
 const syncSet=(P,patch)=>queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update(patch));
 
 /* ---------- shell per route ---------- */
-function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','uitleen','opmerkingen','profielen'].includes(h)?h:'projecten';pid=null}}
+function parseHash(){const h=location.hash.slice(1);if(h.startsWith('p-')){route='project';pid=h.slice(2)}else if(h.startsWith('a-')){route='artikel';pid=h.slice(2)}else{route=['voorraad','artikelen','soorten','laden','overzicht','uitleen','meldingen','opmerkingen','profielen'].includes(h)?h:'projecten';pid=null}}
 function shell(){const role=myRole(),adm=role==='beheerder';
- if(authReady&&role&&!adm&&ADMIN_ROUTES.has(route)){route='projecten';pid=null}
- for(const t of['projecten','artikelen','voorraad','overzicht','uitleen','opmerkingen','profielen']){const el=$('#t-'+t);el.hidden=!authReady||!role||(!adm&&ADMIN_ROUTES.has(t));
+ if(authReady&&role&&!adm&&(ADMIN_ROUTES.has(route)||route==='artikelen')){route='projecten';pid=null}
+ {const bm=$('#t-beheer'),bb=$('#bbtn');if(bm&&bb){bm.hidden=!authReady||!adm;bm.classList.remove('open');bb.setAttribute('aria-expanded','false');bb.toggleAttribute('aria-current',['uitleen','meldingen','opmerkingen','profielen'].includes(route));const c=adm&&ready?alerts().length:0;bb.innerHTML='Beheer'+(c?` <b>${c}</b>`:'')}}
+ for(const t of['projecten','artikelen','voorraad','overzicht','uitleen','meldingen','opmerkingen','profielen']){const el=$('#t-'+t);if(t==='meldingen'&&adm&&ready){const c=alerts().length;el.textContent='Meldingen'+(c?' · '+c:'')}el.hidden=!authReady||!role||(!adm&&(ADMIN_ROUTES.has(t)||t==='artikelen'));
   el.toggleAttribute('aria-current',route===t||(t==='projecten'&&(route==='project'||route==='soorten'||route==='laden'))||(t==='artikelen'&&route==='artikel'))}
  $('#who').textContent=authReady&&role?ROLE[role]:'';
  if(!authReady){$('#shell').innerHTML='';return}
@@ -158,6 +161,9 @@ function shell(){const role=myRole(),adm=role==='beheerder';
   <label class="chk"><input type="checkbox" id="oall"${ovAll?' checked':''}> Ook artikelen zonder aanvraag</label>
   <button class="btn" data-act="ovcopy">Kopieer als tabel</button></div>
   <div id="flt" class="bar-row flt"></div><div id="list"></div>`;
+ else if(route==='meldingen')h=`<h1>Meldingen</h1><p class="sub">Alles wat aandacht vraagt, van alle lopende weekenden bij elkaar. Klik op een regel om het op te lossen op de plek waar het hoort.</p>
+  <div id="head"></div>
+  <div class="bar-row"><label class="grow" style="max-width:420px">Toon<select class="inp" id="aflt"></select></label></div><div id="list"></div>`;
  else if(route==='uitleen')h=`<h1>Uitleen en kapot</h1><p class="sub">Voor alles wat buiten een weekend om de loods uit gaat, en voor wat kapot is. Beide tellen mee in wat er vrij is voor de weekenden. Alleen beheerders zien deze pagina en wie iets heeft meegenomen.</p>
   <div id="head"></div>
   <div class="bar-row"><button class="btn pri" data-act="lnew">+ Uitleen</button><button class="btn" data-act="dnew">+ Kapot melden</button><label class="chk"><input type="checkbox" id="lall"${ledAll?' checked':''}> Ook afgehandeld tonen</label></div><div id="list"></div>`;
@@ -170,18 +176,22 @@ function shell(){const role=myRole(),adm=role==='beheerder';
  else{const help={plan:'Zet aantallen op de lijst. <b>Vrij</b> = totaal min wat andere events in dezelfde periode (of zonder datum) al gereserveerd of nog uit hebben. <span class="c-red">Rood</span>: niet genoeg beschikbaar op de eventdatums. <span class="c-or">Oranje</span>: wel genoeg, maar in de '+BUF+' dagen vóór het event nog gereserveerd voor een ander event.',
    laden:'De app verdeelt de picklist over de gekozen bussen en aanhangers en geeft per voertuig een laadvolgorde. Wat als eerste nodig is op de bestemming gaat er als laatste in; zwaar en groot gaat voorin en onderop. Vink af wat geladen is, of zet een artikel handmatig in een ander voertuig.',
    pick:'Tel mee wat je in de krat of bus legt, of zet het vinkje als alles er is. Afgevinkte regels worden grijs.',
-   terug:'Bij <b>Terug</b> staat al ingevuld wat er gepickt is. Pas alleen aan wat afwijkt, bijvoorbeeld iets dat kapot, zoek of verbruikt is. Klaar? Druk op <b>Retour doorvoeren</b>: alles gaat in één keer terug op voorraad en het event wordt afgesloten.'}[mode];
+   terug:'Bij <b>Terug</b> staat al ingevuld wat er gepickt is. Pas alleen aan wat afwijkt, bijvoorbeeld iets dat kapot, zoek of verbruikt is. Klaar? Druk op <b>Retour doorvoeren</b>: alles gaat in één keer terug op voorraad en het event wordt afgesloten.'};
   h=`<div id="head"></div>
-  <nav class="mode" aria-label="Stap">${[['plan','Reserveren'],['pick','Picken'],['laden','Laden'],['terug','Terugzetten']].map(([k,v],i)=>`<a href="#p-${esc(pid)}" data-mode="${k}"${mode===k?' aria-current="step"':''}><span class="hn">${i+1} · </span>${v}</a>`).join('')}</nav>
-  <p class="help">${help}</p>
+  <nav class="mode" aria-label="Stap">${[['plan','Reserveren'],['pick','Picken'],['laden','Laden'],['terug','Terugzetten']].map(([k,v],i)=>`<a href="#p-${esc(pid)}" data-mode="${k}"${mode===k?' aria-current="step"':''} aria-describedby="tip-${k}"><span class="hn">${i+1} · </span>${v}<span class="tipb" role="tooltip" id="tip-${k}">${help[k]}</span></a>`).join('')}<span class="mal" id="mal"></span></nav>
   <div class="bar-row"><input class="srch grow" id="q" type="search" placeholder="Zoek in deze lijst" value="${esc(search)}" aria-label="Zoeken">
-  ${mode==='plan'?`<input class="inp grow" id="add" list="arts" placeholder="+ Artikel toevoegen (typ om te zoeken)" aria-label="Artikel toevoegen"><label class="chk"><input type="checkbox" id="oo"${onlyOpen?' checked':''}> Alleen rood en oranje</label><label class="chk"><input type="checkbox" id="oh"${onlyHuur?' checked':''}> Alleen huur</label>${sortSel(SORT_EVENT.plan,srt.event,'event')}`:`<label class="chk"><input type="checkbox" id="oo"${onlyOpen?' checked':''}> ${mode==='terug'?'Alleen afwijkingen':'Alleen open regels'}</label>${sortSel(SORT_EVENT[mode],srt.event,'event')}`}</div>
+  ${mode==='plan'?`<input class="inp grow" id="add" list="arts" placeholder="+ Artikel toevoegen (typ om te zoeken)" aria-label="Artikel toevoegen">${adm||flMore?`<label class="chk"><input type="checkbox" id="oo"${onlyOpen?' checked':''}> Alleen rood en oranje</label><label class="chk"><input type="checkbox" id="oh"${onlyHuur?' checked':''}> Alleen huur</label>${sortSel(SORT_EVENT.plan,srt.event,'event')}`:''}`:adm||flMore?`<label class="chk"><input type="checkbox" id="oo"${onlyOpen?' checked':''}> ${mode==='terug'?'Alleen afwijkingen':'Alleen open regels'}</label>${sortSel(SORT_EVENT[mode],srt.event,'event')}`:''}</div>
   <div id="flt" class="bar-row flt"></div><div id="list"></div><div id="foot" class="bar-row"></div>`}
  $('#shell').innerHTML=h;if(route==='project'&&mode==='laden'){$('#q')?.closest('.bar-row')?.remove();$('#flt')?.remove()}renderDyn()}
 
 /* ---------- dynamic parts ---------- */
 function editing(){const a=document.activeElement;if(!a||!/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName))return false;const l=$('#list'),s=$('#syncp');return!!((l&&l.contains(a))||(s&&s.contains(a)))}
-function refresh(){if(!authReady)return;if(editing()){needRender=true;return}renderDyn()}
+function stepFor(P){if(!P||P.template||!P.start)return'plan';const e=P.end||P.start;if(today>e)return'terug';return today>=addD(P.start,-7)?'pick':'plan'}
+function autoStart(){if(autoDone||!authReady||!projLoaded||!myRole())return;autoDone=true;if(isAdmin())return;
+ const ev=visible().filter(P=>!P.closed&&!P.template);
+ if(route==='projecten'&&!location.hash.slice(1)&&ev.length===1){mode=stepFor(ev[0]);location.hash='p-'+ev[0].id}
+ else if(route==='project'){const P=proj(pid);if(P&&canSee(P)){mode=stepFor(P);shell()}}}
+function refresh(){if(!authReady)return;autoStart();if(editing()){needRender=true;return}renderDyn()}
 function renderDyn(){needRender=false;if(!authReady||!myRole()||!$('#list'))return;
  const cats=[...new Set(Object.values(cat).map(a=>a.cat))];$('#cats').innerHTML=cats.map(c=>`<option value="${esc(c)}">`).join('');$('#kinds').innerHTML=kinds.map(k=>`<option value="${esc(k)}">`).join('');$('#verhs').innerHTML=[...new Set(Object.values(cat).map(a=>a.verh).filter(Boolean))].map(v=>`<option value="${esc(v)}">`).join('');
  if(route==='projecten')return listProjects();
@@ -192,6 +202,7 @@ function renderDyn(){needRender=false;if(!authReady||!myRole()||!$('#list'))retu
  if(route==='laden')return listLaden();
  if(route==='overzicht')return listOverview();
  if(route==='uitleen')return listLedger();
+ if(route==='meldingen')return listAlerts();
  if(route==='opmerkingen')return listNotes();
  if(route==='profielen')return listProfiles();
  let P=proj(pid);if(P&&!canSee(P))P=null;
@@ -207,12 +218,13 @@ function listProjects(){const L=$('#list'),adm=isAdmin(),mine=visible();
  const todo=[];for(const P of mine){if(P.template||P.closed)continue;for(const k of huurLines(P))if(!P.lines[k].ord)todo.push({P,k,a:art(k)})}
  const byV=new Map();for(const t of todo){const v=t.a.verh||'Verhuurder nog onbekend';if(!byV.has(v))byV.set(v,[]);byV.get(v).push(t)}
  const huurPanel=todo.length?`<section class="hpanel"><h2>Huur nog bestellen<small>${todo.length} regel(s)</small></h2>${[...byV].map(([v,list])=>`<div class="hv-g"><b>${esc(v)}</b>${list[0].a.vcon?` <span class="dim">${esc(list[0].a.vcon)}</span>`:''}<ul>${list.map(t=>`<li><a href="#p-${esc(t.P.id)}">${lv(t.P,t.k,'q')} × ${esc(t.a.name)}</a> <span class="dim">voor ${esc(t.P.name)}${t.P.start?' · '+esc(fmtD(t.P.start,t.P.end)):''}</span></li>`).join('')}</ul></div>`).join('')}</section>`:'';
- L.innerHTML=huurPanel+`<div class="cards">${arr.map(P=>{const s=pstats(P),[st,cl]=status(P);
+ const card=(P=>{const s=pstats(P),[st,cl]=status(P);
   const pp=s.q?Math.round(100*s.p/s.q):0,rp=s.pt?Math.round(100*(s.r+s.l)/s.pt):0;
   return`<a class="card" href="#p-${esc(P.id)}">${P.kind&&(brandsOf(P.kind).length||klId(P.kind))?`<div class="cl">${kImg(P.kind,28)}${kindLogos(P.kind,16)}</div>`:''}<div class="ct"><b>${esc(P.name)}</b><span class="chip st-${cl}">${st}</span></div>
   <div class="cm">${P.template?'':esc(P.kind||'Algemeen')+' · '}${P.template?'Basis voor nieuwe events':P.start?esc(fmtD(P.start,P.end)):'Datum nog onbekend'}${P.place?' · '+esc(P.place):P.template?'':' · bestemming nog onbekend'} · ${s.c} regels${P.sheet?' · gekoppeld aan productiesheet':''}</div>
   ${P.template?'':`<div class="pb"><span>Gepickt</span><i><s style="width:${pp}%"></s></i><em>${s.p} / ${s.q}</em></div>
-  <div class="pb r"><span>Terug</span><i><s style="width:${rp}%"></s></i><em>${s.r+s.l} / ${s.pt}</em></div>`}</a>`}).join('')}</div>`}
+  <div class="pb r"><span>Terug</span><i><s style="width:${rp}%"></s></i><em>${s.r+s.l} / ${s.pt}</em></div>`}</a>`});const op=arr.filter(P=>!P.closed),clo=arr.filter(P=>P.closed);
+ L.innerHTML=(adm?'':huurPanel)+`<div class="cards">${op.map(card).join('')}</div>${clo.length?`<div class="bar-row" style="margin-top:32px"><button class="btn" data-act="clstog" aria-expanded="${showClosed}">${showClosed?'Afgesloten events verbergen':'Afgesloten events tonen ('+clo.length+')'}</button></div>${showClosed?`<div class="cards">${clo.map(card).join('')}</div>`:''}`:''}`}
 
 function groupBy(ids,byLoc){const g=new Map();
  if(!byLoc)ids=[...ids].sort((a,b)=>(art(a).cat||'').localeCompare(art(b).cat||'','nl'));
@@ -334,7 +346,12 @@ const ledList=k=>Object.entries(ledger[k]||{}).filter(([,v])=>v&&v.aid&&!v.x).ma
 const loanOpen=l=>!l.back&&n(l.n)>0,defOpen=d=>(d.st||'open')==='open';
 function saveLedger(patch){const ref=db.doc('ledger/main');return queue('ledger/main',()=>ledgerExists?ref.update(patch):ref.set(patch).then(()=>{ledgerExists=true}))}
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
-function reconcile(){clearTimeout(recT);recT=setTimeout(()=>{if(!isAdmin()||!ledgerLoaded||!catExists||!db)return;const want={};
+function importDefs(){for(const P of projects){if(P.shadow||P.template)continue;for(const aid in P.lines||{}){const d=P.lines[aid]&&P.lines[aid].def;if(!d||d.imp||!cat[aid])continue;
+   const lid='p_'+P.id+'_'+aid,cur=(ledger.defs||{})[lid],k=n(d.n),free=!cur||cur.x||defOpen(cur);
+   if(k>0&&free)saveLedger({defs:{[lid]:{aid,n:k,note:d.note||'',by:d.by||'',at:d.at||new Date().toISOString(),st:'open',done:'',x:false,src:P.id}}});
+   else if(!k&&cur&&!cur.x&&defOpen(cur))saveLedger({defs:{[lid]:{x:true}}});
+   saveLine(P.id,aid,{def:{imp:true}})}}}
+function reconcile(){clearTimeout(recT);recT=setTimeout(()=>{if(!isAdmin()||!ledgerLoaded||!catExists||!db)return;importDefs();const want={};
   for(const l of ledList('loans'))if(loanOpen(l)&&cat[l.aid])(want[l.aid]=want[l.aid]||{lend:{},def:0}).lend[l.id]={n:n(l.n),to:l.to||''};
   for(const d of ledList('defs'))if(defOpen(d)&&cat[d.aid])(want[d.aid]=want[d.aid]||{lend:{},def:0}).def+=n(d.n);
   const patch={};
@@ -362,11 +379,39 @@ function listLedger(){const L=$('#list'),ln=ledList('loans'),df=ledList('defs'),
    <div class="lw"><span>sinds ${esc(fmtS(l.from))}</span>${open?(l.to?`<span${lt?' class="c-red"':''}>${lt?'te laat, moest terug op ':'terug uiterlijk '}${esc(fmtS(l.to))}</span>`:'<span class="dim">geen einddatum</span>'):`<span class="dim">terug op ${esc(fmtS(l.back))}</span>`}</div>
    <div class="acts">${open?'<button class="btn" data-act="lback">Terug</button>':''}<button class="x" data-act="lx" aria-label="Uitleen verwijderen">×</button></div></div>`};
  const drow=d=>{const open=defOpen(d);return`<div class="lrow${open?'':' off'}" data-did="${esc(d.id)}"><div class="la"><b>${uNum(n(d.n),cat[d.aid])} × ${an(d)}</b><small>${esc(d.note||'')}</small></div>
-   <div class="lw"><span>gemeld op ${esc(fmtS((d.at||'').slice(0,10)))} door ${esc(pname(d.by||''))}</span>${open?'':`<span class="dim">${d.st==='rep'?'gerepareerd':'afgeschreven'} op ${esc(fmtS(d.done))}</span>`}</div>
+   <div class="lw"><span>gemeld op ${esc(fmtS((d.at||'').slice(0,10)))} door ${esc(pname(d.by||''))}${d.src&&proj(d.src)?' · bij '+esc(proj(d.src).name):''}</span>${open?'':`<span class="dim">${d.st==='rep'?'gerepareerd':'afgeschreven'} op ${esc(fmtS(d.done))}</span>`}</div>
    <div class="acts">${open?'<button class="btn" data-act="drep">Gerepareerd</button><button class="btn" data-act="dweg">Afschrijven</button>':''}<button class="x" data-act="dx" aria-label="Melding verwijderen">×</button></div></div>`};
  const a=ledAll?ln:lo,b=ledAll?df:dop;
  L.innerHTML=`<section class="lsec"><h2>Uitgeleend</h2>${a.length?a.map(lrow).join(''):'<p class="dim">Er is nu niets uitgeleend buiten een weekend om.</p>'}</section>
   <section class="lsec"><h2>Kapot</h2>${b.length?b.map(drow).join(''):'<p class="dim">Er staat nu niets als kapot gemeld.</p>'}</section>`}
+
+/* ---------- alle meldingen op één plek (beheerders) ---------- */
+let alOpen=false,alNext=false,afilter='';
+const ALT=[['sync','Gelijkzetten lukt niet','red'],['tekort','Tekort op de eventdatums','red'],['late','Uitleen te laat terug','red'],['conf','Op twee plekken gewijzigd','or'],['unm','Niet herkend in de catalogus','or'],['huur','Huur nog bestellen','or'],['kapot','Kapot',''],['gone','Niet meer in de productiesheet',''],['rel','Hoort erbij, staat niet op de lijst',''],['tel','Aangevraagd, nog niet geteld',''],['fl','Weekend zonder facilitair leider','']];
+function alerts(){const out=[],add=(t,txt,href,P,alo)=>out.push({t,txt,href,pid:P?P.id:'',pn:P?P.name:'',alo:!!alo});
+ for(const P of active()){const y=P.sheet?sst(P.id):null,h='#p-'+P.id;
+  if(y){if(y.err)add('sync',esc(y.err),h,P,1);if(y.addErr)add('sync',y.addErr+' artikel(en) konden niet aan de sheet worden toegevoegd',h,P,1);
+   for(const c of y.conf)add('conf',`<b>${esc(art(c.aid).name)}</b> · sheet: ${esc(c.S||'leeg')}, app: ${n(c.A)}`,h,P,1);
+   for(const u of y.unm)add('unm',`<b>${esc(u.name)}</b> <span class="dim">${esc(u.raw)}</span>`,h,P,1);
+   if(y.gone.length)add('gone',`${y.gone.length} artikel(en): ${y.gone.slice(0,4).map(a=>esc(art(a).name)).join(', ')}${y.gone.length>4?' …':''}`,h,P,1)}
+  const noCnt=[];
+  for(const k in P.lines||{}){const a=cat[k];if(!a)continue;const q=lv(P,k,'q');if(!q)continue;
+   if(isHuur(a)){if(!P.lines[k].ord)add('huur',`<b>${uNum(q,a)} × ${esc(a.name)}</b> <span class="dim">${esc(a.verh||'verhuurder nog onbekend')}</span>`,h,P);continue}
+   if(!counted(a)){noCnt.push(a.name);continue}
+   const c=check2(k,P);if(c&&c.lvl==='red')add('tekort',`<b>${esc(a.name)}</b> · gevraagd ${uNum(q,a)}, vrij ${c.av}${c.x?' · '+esc(c.x):''}`,'#overzicht',P);
+   const ms=relMissing(P,k);if(ms.length)add('rel',`<b>${esc(a.name)}</b> zonder ${ms.map(x=>esc(cat[x].name)).join(', ')}`,h,P)}
+  if(noCnt.length)add('tel',`${noCnt.length} artikel(en): ${noCnt.slice(0,4).map(esc).join(', ')}${noCnt.length>4?' …':''}`,'#voorraad',P);
+  if(!flOf(P).length)add('fl','Nog niemand gekoppeld','#profielen',P)}
+ for(const l of ledList('loans'))if(loanOpen(l)&&l.to&&l.to<today&&cat[l.aid])add('late',`<b>${uNum(n(l.n),cat[l.aid])} × ${esc(cat[l.aid].name)}</b> · ${esc(l.who||'')}, moest terug op ${esc(fmtS(l.to))}`,'#uitleen',null);
+ for(const d of ledList('defs'))if(defOpen(d)&&cat[d.aid])add('kapot',`<b>${uNum(n(d.n),cat[d.aid])} × ${esc(cat[d.aid].name)}</b> <span class="dim">${esc(d.note||'')}</span>`,'#uitleen',null);
+ return out}
+function listAlerts(){const L=$('#list'),all=alerts(),evs=active().filter(P=>all.some(x=>x.pid===P.id)),cntL=l=>all.filter(x=>(ALT.find(t=>t[0]===x.t)||[])[2]===l).length;
+ $('#head').innerHTML=`<div class="k"><div><b${cntL('red')?' class="c-red"':''}>${cntL('red')}</b><span>dringend</span></div><div><b${cntL('or')?' class="c-or"':''}>${cntL('or')}</b><span>actie nodig</span></div><div><b>${cntL('')}</b><span>ter info</span></div></div>`;
+ const opt=(v,l)=>`<option value="${esc(v)}"${v===afilter?' selected':''}>${esc(l)}</option>`,sf=$('#aflt');
+ if(sf&&document.activeElement!==sf)sf.innerHTML=opt('','Alle meldingen ('+all.length+')')+opt('-','Niet aan een weekend gebonden')+evs.map(P=>opt(P.id,P.name)).join('');
+ const rows=all.filter(x=>!afilter||(afilter==='-'?!x.pid:x.pid===afilter));
+ if(!rows.length){L.innerHTML=`<div class="gate"><h2>${all.length?'Geen meldingen in deze selectie':'Geen meldingen'}</h2><p>${all.length?'Kies hierboven een andere selectie.':'Er is nu niets dat aandacht vraagt.'}</p></div>`;return}
+ L.innerHTML=ALT.map(([t,label,lvl])=>{const r=rows.filter(x=>x.t===t);return r.length?`<section class="lsec"><h2${lvl?` class="c-${lvl}"`:''}>${label} <small>${r.length}</small></h2>${r.map(x=>`<a class="alr" href="${esc(x.href)}"${x.alo?' data-alo':''} data-t="${t}"><span>${x.txt}</span><span class="dim">${esc(x.pn)}</span><span class="go">Openen</span></a>`).join('')}</section>`:''}).join('')}
 
 /* ---------- opmerkingen van beheerders ----------
    Eén document (notes/main) dat de database alleen aan beheerders laat zien. */
@@ -397,14 +442,26 @@ function listProfiles(){const L=$('#list'),ids=Object.keys(roles).filter(u=>role
   ${can&&u!==me.id&&(r.role!=='beheerder'||isSuper())?`<button class="x" data-act="rdel" title="Profiel intrekken" aria-label="Profiel van ${esc(nm)} intrekken">×</button>`:'<span></span>'}</div>`}).join('')}
 function saveRole(uid,r){return queue('roles/'+uid,()=>db.collection('roles').doc(uid).set({role:r.role==='beheerder'?'beheerder':'fl',events:Array.isArray(r.events)?r.events:[],name:r.name!==undefined?r.name:(roles[uid]&&roles[uid].name)||'',super:r.super!==undefined?!!r.super:!!(roles[uid]&&roles[uid].super)}))}
 function headProject(P){const s=pstats(P),[st,cl]=status(P),adm=isAdmin();let flTxt='';
+ const sp=syncPanel(P),mal=$('#mal');if(mal){const y=sst(P.id),cnt=P.sheet?(y.err?1:0)+(y.addErr?1:0)+y.conf.length+y.unm.length+(y.gone.length?1:0):0;
+  const sb=sp?`<button type="button" class="malb" data-act="alerts" aria-expanded="${alOpen}" aria-controls="apan">${P.sheet?'Sheet en meldingen':'Productiesheet'}${cnt?` <b>${cnt}</b>`:''}</button>`:'';
+  mal.innerHTML=adm?sb:(flMore?sb:'')+(P.template||P.closed?'':`<button type="button" class="malb" data-act="flmore" aria-expanded="${flMore}">${flMore?'Minder':'Meer'}${!flMore&&cnt?` <b>${cnt}</b>`:''}</button>`)}
  if(adm&&!P.template){const fl=flOf(P);ensureProfiles(fl);flTxt=fl.length?' · facilitair leider: '+fl.map(u=>esc(pname(u))).join(', '):' · <a class="lnk" href="#profielen">nog geen facilitair leider</a>'}
  $('#head').innerHTML=`<a class="back" href="#events">← Events</a>
  <h1>${esc(P.name)}</h1><p class="sub"><span class="chip st-${cl}">${st}</span> ${P.template?'':`${kImg(P.kind,24)}<span class="chip">${esc(P.kind||'Algemeen')}</span> ${kindLogos(P.kind,16)}`} &nbsp;${P.template?'Basis voor nieuwe events':P.start?esc(fmtD(P.start,P.end)):'Datum nog onbekend'}${P.place?' · '+esc(P.place):P.template?'':' · bestemming nog onbekend'}${adm&&!P.template&&!P.closed&&(!P.start||!P.place)?' · <button class="lnk" data-act="editproj">nu invullen</button>':''}${flTxt}</p>
  ${P.template?`<div class="note">Dit is een sjabloon: de aantallen tellen niet mee voor de voorraad. Maak een nieuw event en kies dit sjabloon om ervan te kopiëren.</div>`:''}
  ${P.closed?`<div class="note">Dit event is afgesloten op ${esc(fmtD(P.closedAt))}. De lijst is alleen nog te bekijken.</div>`:''}
- <div class="k">${(()=>{if(P.template||P.closed)return'';if(!P.start){const hl=huurLines(P),hn=hl.filter(k=>!P.lines[k].ord).length;return hl.length?`<div><b class="${hn?'c-or':''}">${hn}</b><span>huur nog bestellen (van ${hl.length})</span></div>`:''}let r=0,o=0;for(const k in P.lines||{}){const c=check(k,P);if(c&&c.lvl==='red')r++;else if(c&&c.lvl==='or')o++}const hl=huurLines(P),hn=hl.filter(k=>!P.lines[k].ord).length;return`${hl.length?`<div><b class="${hn?'c-or':''}">${hn}</b><span>huur nog bestellen (van ${hl.length})</span></div>`:''}<div><b class="c-red">${r}</b><span>niet beschikbaar</span></div><div><b class="c-or">${o}</b><span>krap (${BUF} dagen ervoor in gebruik)</span></div>`})()}<div><b>${s.c}</b><span>regels</span></div><div><b>${s.q}</b><span>stuks gereserveerd</span></div>${P.template?'':`<div><b>${s.p}</b><span>gepickt</span></div><div><b>${s.r}</b><span>terug</span></div><div><b>${s.l}</b><span>kapot/zoek/verbruikt</span></div>`}</div>
- ${syncPanel(P)}
- ${!P.template&&!P.closed&&mode==='terug'&&s.pt?`<div class="bar-row"><button class="btn pri" data-act="close">Retour doorvoeren</button></div>`:''}`;
+ ${(()=>{const live=!P.template&&!P.closed,hl=live?huurLines(P):[],hn=hl.filter(k=>!P.lines[k].ord).length;let r=null,o=0;
+  if(live&&P.start){r=0;for(const k in P.lines||{}){const c=check(k,P);if(c&&c.lvl==='red')r++;else if(c&&c.lvl==='or')o++}}
+  const m=[],x=[];if(r!==null)m.push(`<div><b class="${r?'c-red':''}">${r}</b><span>niet beschikbaar</span></div>`);
+  if(P.template){m.push(`<div><b>${s.c}</b><span>regels</span></div>`,`<div><b>${s.q}</b><span>stuks</span></div>`)}
+  else{m.push(`<div><b>${s.p}</b><span>gepickt van ${s.q}</span></div>`,`<div><b>${s.r}</b><span>terug</span></div>`);
+   if(hl.length)x.push(`<div><b class="${hn?'c-or':''}">${hn}</b><span>huur nog bestellen (van ${hl.length})</span></div>`);
+   if(r!==null)x.push(`<div><b class="${o?'c-or':''}">${o}</b><span>krap (${BUF} dagen ervoor in gebruik)</span></div>`);
+   x.push(`<div><b>${s.c}</b><span>regels</span></div>`,`<div><b>${s.q}</b><span>stuks gereserveerd</span></div>`,`<div><b>${s.l}</b><span>kapot/zoek/verbruikt</span></div>`)}
+  return`<div class="k">${m.join('')}${kAll?x.join(''):''}</div>${x.length?`<button type="button" class="lnk kmore" data-act="kmore" aria-expanded="${kAll}">${kAll?'Minder cijfers':'Meer cijfers'}</button>`:''}`})()}
+ ${sp?`<div id="apan"${alOpen?'':' hidden'}>${sp}</div>`:''}
+ ${!P.template&&!P.closed&&mode==='terug'&&s.pt?(()=>{const dv=Object.keys(P.lines||{}).filter(k=>lv(P,k,'p')>0&&(lv(P,k,'l')>0||rv(P,k)!==lv(P,k,'p'))).length;
+  return`<div class="bar-row"><button class="btn pri" data-act="close">Alles in één keer terugzetten</button>${dv?`<button class="btn" data-act="resetback">${dv} afwijking(en) wissen</button>`:''}<span class="dim" style="font-size:14px">${dv?`${dv} regel(s) wijken af; de rest gaat compleet terug.`:'Alles staat op compleet terug. Pas alleen aan wat kapot, zoek of verbruikt is.'}</span></div>`})():''}`;
  const f=$('#foot');if(!f)return;
  f.innerHTML=adm?`<button class="btn" data-act="editproj">Gegevens wijzigen</button>
  <button class="btn" data-act="delproj">Event verwijderen</button>`:''}
@@ -593,7 +650,7 @@ function listLines(P){const ro=!!P.closed,L=$('#list');if(mode==='laden')return 
    const bad=!allowed(a,P);const decTag=ln.dec==='afw'?` <span class="only bad">Aangepast door de beheerder: ${n(ln.req)} gevraagd, ${q} toegekend${ln.dn?' · '+esc(ln.dn):''}</span>`:'';
    const rl=relOf(a),miss=rl.filter(x=>!P.lines?.[x]||(!lv(P,x,'q')&&!lv(P,x,'p'))),rnm=l=>l.map(x=>esc(cat[x].name)).join(', ');
    const relTag=!rl.length?'':miss.length?` <span class="only bad">Hoort erbij, staat niet op de lijst: ${rnm(miss)}</span>${mode==='plan'&&!ro?` <button type="button" class="btn rfix" data-act="relfix">Toevoegen</button>`:''}`:mode!=='plan'?` <span class="only">Hoort erbij: ${rnm(rl)}</span>`:'';
-   const sub=[TYPES[a.type]||'',isHuur(a)&&mode==='terug'?'terug naar '+(a.verh?esc(a.verh):'verhuurder'):'',ln.n?esc(ln.n):''].filter(Boolean).join(' · ')+(bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:'')+decTag+relTag;
+   const sub=[TYPES[a.type]||'',isHuur(a)&&mode==='terug'?'terug naar '+(a.verh?esc(a.verh):'verhuurder'):'',ln.n?esc(ln.n):''].filter(Boolean).join(' · ')+(bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:'')+decTag+relTag+(mode==='terug'?(n(ln.def&&ln.def.n)?` <span class="only bad">Kapot gemeld: ${n(ln.def.n)}${ln.def.note?' · '+esc(ln.def.note):''}</span>`:'')+(ro?'':` <button type="button" class="btn rfix" data-act="ldef">${n(ln.def&&ln.def.n)?'Wijzigen':'Kapot melden'}</button>`):'');
    let mid='',acts='',done=false,dev=bad,lvl='';
    if(mode==='plan'){
     if(!P.template&&isHuur(a)){const o=!!ln.ord;mid=`<div class="meta huur"><span class="hv">${a.verh?esc(a.verh):'Verhuurder nog onbekend'}</span>${a.vcon?`<span class="why">${esc(a.vcon)}</span>`:''}${o?`<span class="why">besteld op ${esc(fmtS(ln.ord))}</span>`:''}</div>`;
@@ -629,6 +686,30 @@ function closeZoom(){const z=$('#zv');if(!z.classList.contains('on'))return;z.cl
  z.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();zoomTo(w0*dist(e.touches)/d0,(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2)}else moved=true},{passive:false});
  z.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0;if(e.touches.length||moved||e.target.id!=='zim')return;const now=Date.now(),t=e.changedTouches[0];if(now-lastTap<320){e.preventDefault();lastTap=0;zoomTo(zw>100?100:250,t.clientX,t.clientY)}else lastTap=now},{passive:false});
  document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom()});window.addEventListener('hashchange',closeZoom)})();
+
+/* ---------- zoeksuggesties vanaf 3 tekens ----------
+   Vervangt de suggesties van de browser bij elk zoekveld met een keuzelijst: dezelfde werking op telefoon en computer. */
+(()=>{const MIN=3,MAX=12;let box=null,inp=null,items=[],idx=0;
+ const close=()=>{if(box){box.remove();box=null}inp=null;items=[]};
+ const place=()=>{if(!box||!inp)return;const r=inp.getBoundingClientRect();box.style.left=r.left+'px';box.style.width=r.width+'px';const below=window.innerHeight-r.bottom,up=below<220&&r.top>below;
+  box.style.top=up?'':r.bottom+'px';box.style.bottom=up?(window.innerHeight-r.top)+'px':'';box.style.maxHeight=Math.max(140,(up?r.top:below)-12)+'px'};
+ const pick=v=>{const el=inp;close();if(!el)return;el.value=v;el.dispatchEvent(new Event('change',{bubbles:true}))};
+ function show(el){const dl=document.getElementById(el.dataset.acl||''),q=el.value.trim().toLowerCase();if(!dl||!q){close();return}
+  if(!box){box=document.createElement('div');box.className='acp';box.setAttribute('role','listbox');document.body.appendChild(box);
+   box.addEventListener('pointerdown',e=>e.preventDefault());box.addEventListener('mousedown',e=>e.preventDefault());
+   box.addEventListener('click',e=>{const o=e.target.closest('[data-v]');if(o)pick(o.dataset.v)})}
+  inp=el;const strict=!['cats','verhs'].includes(el.dataset.acl);idx=strict?0:-1;
+  if(q.length<MIN){items=[];box.innerHTML=`<div class="ach">Typ minstens ${MIN} tekens</div>`;place();return}
+  const tk=q.split(/\s+/),all=[...dl.options].map(o=>o.value).filter(v=>{const l=v.toLowerCase();return tk.every(t=>l.includes(t))});
+  all.sort((a,b)=>(a.toLowerCase().startsWith(q)?0:1)-(b.toLowerCase().startsWith(q)?0:1)||cmpv(a,b));items=all.slice(0,MAX);
+  box.innerHTML=items.length?items.map((v,i)=>{const k=v.lastIndexOf(' · ');return`<button type="button" role="option" class="aco${i===idx?' on':''}" data-v="${esc(v)}"><b>${esc(k>0?v.slice(0,k):v)}</b>${k>0?`<small>${esc(v.slice(k+3))}</small>`:''}</button>`}).join('')+(all.length>MAX?`<div class="ach">nog ${all.length-MAX} meer, typ verder</div>`:''):'<div class="ach">Niets gevonden</div>';place()}
+ document.addEventListener('focusin',e=>{const t=e.target;if(t.tagName!=='INPUT')return;if(t.hasAttribute('list')){t.dataset.acl=t.getAttribute('list');t.removeAttribute('list');t.setAttribute('autocomplete','off')}if(t.dataset.acl)show(t)});
+ document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.acl)show(e.target)});
+ document.addEventListener('focusout',e=>{if(e.target===inp)setTimeout(()=>{if(document.activeElement!==inp)close()},120)});
+ document.addEventListener('keydown',e=>{if(!box||e.target!==inp)return;if(e.key==='Escape'){e.stopPropagation();close();return}if(!items.length)return;
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();idx=idx<0?(e.key==='ArrowDown'?0:items.length-1):(idx+(e.key==='ArrowDown'?1:items.length-1))%items.length;[...box.querySelectorAll('.aco')].forEach((o,i)=>o.classList.toggle('on',i===idx));box.querySelectorAll('.aco')[idx]?.scrollIntoView({block:'nearest'})}
+  else if(e.key==='Enter'&&idx>=0){e.preventDefault();pick(items[idx])}},true);
+ window.addEventListener('resize',place);window.addEventListener('scroll',place,true);window.addEventListener('hashchange',close)})();
 
 /* ---------- dialogs ---------- */
 let onOk=null;
@@ -690,6 +771,16 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
   if(act==='dx'){dialog(`<h2>Melding verwijderen?</h2><p>${n(d.n)} × ${esc(nm)}. Gebruik dit alleen voor een vergissing.</p>`,()=>saveLedger({defs:{[id]:{x:true}}}));return}
   if(act==='drep'){dialog(`<h2>Gerepareerd?</h2><p>${n(d.n)} × ${esc(nm)} telt daarna weer mee als vrij.</p>`,()=>saveLedger({defs:{[id]:{st:'rep',done:today}}}).then(()=>toast('Weer beschikbaar.')));return}
   dialog(`<h2>Afschrijven?</h2><p>${n(d.n)} × ${esc(nm)} gaat van de voorraad af${a&&counted(a)?`: van ${n(a.stock)} naar ${Math.max(0,n(a.stock)-n(d.n))}`:''}.</p>`,()=>{saveLedger({defs:{[id]:{st:'weg',done:today}}}).then(()=>{if(a&&counted(a))saveItems({[d.aid]:{stock:Math.max(0,n(a.stock)-n(d.n))}});toast('Afgeschreven.')})});return}
+ if(act==='alerts'){alOpen=!alOpen;renderDyn();return}
+ if(act==='kmore'){kAll=!kAll;renderDyn();return}
+ if(act==='clstog'){showClosed=!showClosed;renderDyn();return}
+ if(act==='flmore'){flMore=!flMore;if(!flMore)alOpen=false;shell();return}
+ if(act==='ldef'){const P=proj(pid),did=b.closest('[data-aid]')?.dataset.aid;if(!db||!P||!canSee(P)||P.closed||!cat[did])return;const cur=(P.lines?.[did]||{}).def||{},mx=lv(P,did,'p');
+  dialog(`<h2>Kapot melden</h2><p><b>${esc(cat[did].name)}</b>: voor iets dat wel mee terugkomt, maar kapot is. Het komt op de kapotlijst van kantoor. Is het zoek of weggegooid, vul dat dan in bij Kapot/zoek.</p><label>Aantal kapot <small>(0 = melding intrekken)</small><input class="inp" name="k" inputmode="numeric" value="${n(cur.n)||1}"></label><label>Wat is er mis<input class="inp" name="note" value="${esc(cur.note||'')}"></label>`,fd=>{
+   const k=Math.min(n(fd.k),mx||n(fd.k)),note=(fd.note||'').trim().slice(0,300);if(k&&!note)return toast('Vul in wat er mis is.');
+   saveLine(P.id,did,{def:{n:k,note:k?note:'',by:me.id,at:new Date().toISOString(),imp:false}}).then(()=>toast(k?'Gemeld als kapot.':'Melding ingetrokken.'))});return}
+ if(act==='resetback'){const P=proj(pid);if(!db||!P||!canSee(P)||P.closed)return;const patch={};for(const k in P.lines||{})if(lv(P,k,'p')>0&&(lv(P,k,'l')>0||P.lines[k].rc))patch[k]={r:0,rc:false,l:0};
+  for(const k in pend)if(k.startsWith(P.id+'|'))delete pend[k];if(Object.keys(patch).length)queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update({lines:patch})).then(()=>toast('Alles staat weer op compleet terug.'));return}
  if(act==='nadd'){if(!needDb())return;const tx=$('#ntx'),t=(tx.value||'').trim();if(!t){tx.focus();return toast('Typ eerst een opmerking.')}addNote(t,$('#npid').value,'','').then(()=>{tx.value='';toast('Opmerking geplaatst.')});return}
  if(act==='ndel'){if(!needDb())return;const id=b.closest('[data-nid]').dataset.nid,x=notes[id];if(!x||(x.by!==me.id&&!isSuper()))return;dialog(`<h2>Opmerking verwijderen?</h2><p>${esc(x.t.slice(0,200))}</p>`,()=>{saveNote(id,{x:true,t:''})});return}
  if(act==='rdel'){if(!needDb())return;const uid=b.closest('[data-uid]').dataset.uid;if(uid===me.id)return toast('Je eigen profiel kun je niet intrekken.');dialog(`<h2>Profiel intrekken?</h2><p>${esc(pname(uid))} ziet daarna geen weekenden meer in deze app.</p>`,()=>{queue('roles/'+uid,()=>db.collection('roles').doc(uid).delete())});return}
@@ -773,8 +864,10 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
   const d=structuredClone(P);delete d.id;delete d.lines[aid];
   queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).set(d)).then(()=>toast(art(aid).name+' van de lijst gehaald'))}
 });
+document.addEventListener('click',e=>{if(e.target.closest('[data-alo]'))alNext=true;const bm=$('#t-beheer');if(bm){const on=e.target.closest('#bbtn')?!bm.classList.contains('open'):false;bm.classList.toggle('open',on);$('#bbtn').setAttribute('aria-expanded',String(on))}},true);
 document.addEventListener('change',e=>{const t=e.target;
  if(t.id==='nflt'){nfilter=t.value;renderDyn();return}
+ if(t.id==='aflt'){afilter=t.value;renderDyn();return}
  if(t.id==='lall'){ledAll=t.checked;renderDyn();return}
  if(t.id==='reladd'){const a=cat[pid],x=artByLabel(t.value);t.value='';if(!isAdmin()||!a||route!=='artikel')return;if(!x||x===pid)return toast('Kies een ander artikel uit de lijst.');t.blur();saveItems({[pid]:{rel:[...new Set([...relOf(a),x])]}}).then(()=>toast(cat[x].name+' gekoppeld.'));return}
  const admOnly=t.classList.contains('rsup')||t.classList.contains('klup')||t.classList.contains('cam')||!!t.dataset.vf||t.classList.contains('kk')||(t.dataset.p&&t.closest('.cs'))||((route==='artikel'||route==='voorraad')&&!!t.dataset.f)||!!t.dataset.rf||t.classList.contains('rev');
@@ -829,7 +922,7 @@ document.addEventListener('input',e=>{if(e.target.name==='loc'&&e.target.closest
 document.addEventListener('focusout',()=>{if(needRender)setTimeout(()=>{if(!editing())renderDyn()},0)});
 window.addEventListener('hashchange',()=>{const old=pid,oldR=route;parseHash();let rs=null;autoKey='';
  if(back&&oldR==='artikel'&&route===back.route){rs=back;back=null;({search,ftype,fstel,fkind,onlyOpen}=rs.st);srt=rs.st.srt;sdir=rs.st.sdir}
- else{if(route!=='artikel')back=null;if(pid!==old||route!==oldR){search='';onlyOpen=false;ftype='';fstel='';floc='';fcat=''}}
+ else{if(route!=='artikel')back=null;if(pid!==old||route!==oldR){alOpen=alNext;alNext=false;search='';onlyOpen=route==='overzicht';ftype='';fstel='';floc='';fcat='';if(route==='project'&&pid!==old&&myRole()==='fl'){const P=proj(pid);if(P)mode=stepFor(P)}}}
  shell();
  if(rs)requestAnimationFrame(()=>requestAnimationFrame(()=>{const el=document.querySelector(`#list [data-aid="${CSS.escape(rs.aid)}"]`);
   if(el){el.scrollIntoView({block:'center'});el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2200)}else scrollTo(0,rs.y)}))
@@ -850,7 +943,7 @@ parseHash();shell();
  db.doc('config/main').onSnapshot(s=>{cfgExists=s.exists;const k=s.exists&&s.data().kinds;kinds=Array.isArray(k)?k.filter(x=>typeof x==='string'&&x):[];const m=s.exists&&s.data().kb;kb=m&&typeof m==='object'?m:{};const kl=s.exists&&s.data().klogo;klogo=kl&&typeof kl==='object'?kl:{};const vv=s.exists&&s.data().veh;vehs=vv&&typeof vv==='object'?vv:{};const uu=s.exists&&s.data().unload;unload=Array.isArray(uu)?uu.filter(x=>typeof x==='string'):[];refresh()},()=>{});
  db.doc('ledger/main').onSnapshot(s=>{ledgerExists=s.exists;const d=s.exists?s.data():{};ledger={loans:(d&&d.loans)||{},defs:(d&&d.defs)||{}};ledgerLoaded=true;reconcile();if(route==='uitleen')refresh()},()=>{});
  db.doc('notes/main').onSnapshot(s=>{notesExists=s.exists;const it=s.exists&&s.data().items;notes=it&&typeof it==='object'?it:{};if(route==='opmerkingen')refresh()},()=>{});
- db.collection('projects').onSnapshot(s=>{projects=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready=true;done(s.metadata.fromCache);refresh()},
+ db.collection('projects').onSnapshot(s=>{projects=s.docs.map(d=>Object.assign({id:d.id},d.data()));ready=true;projLoaded=true;done(s.metadata.fromCache);reconcile();refresh()},
   e=>{clearTimeout(t);note('De events kunnen niet geladen worden.')});
 })();
 }

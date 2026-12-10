@@ -61,12 +61,25 @@ function synced_(P, ln) { return !!(P.sheet && ln && ln.sk === P.sheet.k && ln.s
 function mergePlan_(P, ps, cat) {
   var ix = {}, k0;
   for (k0 in cat) { var s0 = slug_(cat[k0].name); if (!ix[s0]) ix[s0] = k0; }
-  var seen = {}, patch = {}, writes = [], unm = [], conf = [], pulled = 0, pushed = 0, k = P.sheet.k, prefer = P.sheet.prefer, map = P.map || {}, lines = P.lines || {};
+  var seen = {}, patch = {}, writes = [], unm = [], conf = [], pulled = 0, pushed = 0, renamed = 0, k = P.sheet.k, prefer = P.sheet.prefer, map = P.map || {}, lines = P.lines || {};
+  // Naam in de app gewijzigd: de rij wordt teruggevonden op het artikel-id of op de naam van de vorige keer (sn),
+  // en de naam in de sheet wordt bijgewerkt. Een rij die een beheerder handmatig heeft gekoppeld (map) blijft zoals hij is.
+  var keys = {}, bySn = {}, snSet = {}, a0;
+  ps.entries.forEach(function (e) { keys[e.key] = true; });
+  for (a0 in lines) { if (cat[a0] && lines[a0] && lines[a0].sn && synced_(P, lines[a0]) && !bySn[lines[a0].sn]) bySn[lines[a0].sn] = a0; }
   ps.entries.forEach(function (e) {
-    var m = map[e.key], aid;
+    var m = map[e.key], aid, viaMap = !!(m && cat[m]);
     if (m === '-') return;
-    aid = (m && cat[m]) ? m : cat[e.key] ? e.key : ix[e.key];
+    aid = viaMap ? m : ix[e.key] !== undefined ? ix[e.key] : cat[e.key] ? e.key : bySn[e.key];
     if (aid === undefined) { if (e.raw && e.raw !== '0') unm.push({ key: e.key, name: e.name, raw: e.raw, cat: e.cat }); return; }
+    if (!viaMap) {
+      var now = slug_(cat[aid].name);
+      if (now !== e.key) {
+        if (keys[now] || seen[aid]) return;
+        writes.push({ col: e.col - 1, row: e.row, v: cat[aid].name }); renamed++;
+      }
+      if (!seen[aid]) snSet[aid] = now;
+    }
     if (seen[aid]) return; seen[aid] = e;
     var ln = lines[aid], S = qn_(e.raw);
     if (!ln) {
@@ -88,13 +101,16 @@ function mergePlan_(P, ps, cat) {
     else if (S.n === A) patch[aid] = { sv: S.t, sq: A, sk: k };
     else conf.push({ aid: aid, S: S.t, Sn: S.n, A: A });
   });
-  var add = [], gone = [], a;
+  var add = [], gone = [], a, s1;
+  for (s1 in snSet) {
+    if ((lines[s1] || patch[s1]) && (!lines[s1] || lines[s1].sn !== snSet[s1])) { if (!patch[s1]) patch[s1] = {}; patch[s1].sn = snSet[s1]; }
+  }
   for (a in lines) {
     if (seen[a] || !cat[a]) continue;
     var q = n_(lines[a].q); if (!q) continue;
     if (synced_(P, lines[a])) gone.push(a); else add.push(a);
   }
-  return { patch: patch, writes: writes, unm: unm, conf: conf, add: add, gone: gone, pulled: pulled, pushed: pushed };
+  return { patch: patch, writes: writes, unm: unm, conf: conf, add: add, gone: gone, pulled: pulled, pushed: pushed, renamed: renamed };
 }
 function appendRows_(P, m, fmt, ps, cat) {
   var rows = m.add.map(function (a) { var x = cat[a], q = n_(P.lines[a].q), nt = P.lines[a].n || ''; return fmt === 'B' ? [x.name, q, x.cat || '', nt] : [x.name, q, nt]; });
