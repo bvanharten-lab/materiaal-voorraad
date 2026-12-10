@@ -5,6 +5,11 @@ const n=v=>Math.max(0,parseInt(v,10)||0);
 const today=new Date().toISOString().slice(0,10);
 const BLOB=window.BLOB_BASE||'/_blob/';
 const TYPES={duurzaam:'Duurzaam',verbruik:'Verbruik',huur:'Huur'};
+const UNITS=['stuks','kilo','krat','pak','bak','liter','fles'];
+const unitOf=a=>UNITS.includes(a&&a.unit)?a.unit:'stuks';
+const uSuf=a=>unitOf(a)==='stuks'?'':' · '+unitOf(a);
+const uNum=(k,a)=>k+(unitOf(a)==='stuks'?'':' '+unitOf(a));
+const unitSel=(a,attr)=>`<select class="inp" ${attr}>${UNITS.map(u=>`<option value="${u}"${unitOf(a)===u?' selected':''}>${u[0].toUpperCase()+u.slice(1)}</option>`).join('')}</select>`;
 let db=null,assets=null,user=null,mcp=null,busy=null,kinds=[],kb={},klogo={},kbusy='',fbrand='',cfgExists=false,fkind='',cat={},catExists=false,projects=[],ready=false;
 let me={id:null,isOwner:false,canEdit:false},roles={},authReady=false,profs={},ovAll=false,autoKey='';
 let route='projecten',pid=null,mode='plan',search='',ftype='',fstel='',onlyOpen=false,byLoc=false,onlyHuur=false,lastEv='',back=null,floc='',fcat='',srt={event:'cat',voorraad:'name',artikelen:'cat'},sdir={event:1,voorraad:1,artikelen:1},needRender=false;
@@ -275,7 +280,7 @@ function listStock(){
  const th=(key,label,cl)=>`<th${cl?` class="${cl}"`:''} aria-sort="${k===key?(d>0?'ascending':'descending'):'none'}"><button class="sth${k===key?' on':''}" data-act="sortcol" data-k="${key}">${label}${k===key?(d>0?' ↑':' ↓'):''}</button></th>`;
  let h=`<p class="help">Klik op een kolomkop om daarop te sorteren. Klik nog een keer om de volgorde om te draaien.</p><table class="stack vt"><thead><tr>${th('name','Artikel')}${th('cat','Categorie')}${th('loc','Locatie')}${th('code','Stelling · vak · laag')}${th('stock','Totaal','n')}${th('out','Uit','n')}${th('resv','Gereserveerd','n')}${th('free','Vrij','n')}<th></th></tr></thead><tbody>`;
   for(const id of list){const a=cat[id],u=U[id],st=n(a.stock),free=st-u.out-u.resv-u.def,ok=counted(a);
-   h+=`<tr data-aid="${esc(id)}"><td class="vart">${thumb(a,id,'vth')}<div><b>${esc(a.name)}</b><small class="dim" style="display:block;font-size:13px">${esc(TYPES[a.type]||'')}${isHuur(a)&&a.verh?' · '+esc(a.verh):''}${n(a.buy)?' · bijkopen: '+n(a.buy):''}${u.lend?' · uitgeleend: '+u.lend:''}${u.def?' · kapot: '+u.def:''}</small>${onlyTag(a)}</div></td>
+   h+=`<tr data-aid="${esc(id)}"><td class="vart">${thumb(a,id,'vth')}<div><b>${esc(a.name)}</b><small class="dim" style="display:block;font-size:13px">${esc(TYPES[a.type]||'')}${unitOf(a)==='stuks'?'':' · per '+unitOf(a)}${isHuur(a)&&a.verh?' · '+esc(a.verh):''}${n(a.buy)?' · bijkopen: '+n(a.buy):''}${u.lend?' · uitgeleend: '+u.lend:''}${u.def?' · kapot: '+u.def:''}</small>${onlyTag(a)}</div></td>
    <td>${esc(a.cat||'')}</td>
    <td><input class="inp" data-f="loc" value="${esc(a.loc||'')}" aria-label="Locatie"></td>
    <td>${isLoods(a)?codeSel(a,false):'<span class="dim">n.v.t.</span>'}</td>
@@ -308,7 +313,7 @@ function listOverview(){const L=$('#list'),D=ovData(),F=$('#flt');
  if(!rows.length){L.innerHTML=h+`<div class="gate"><h2>${onlyOpen?'Geen knelpunten':'Niets gevonden'}</h2><p>${onlyOpen?'Alles wat is aangevraagd, kan op de eventdatums mee.':'Pas je zoekopdracht of filter aan.'}</p></div>`;return}
  h+=`<div class="ovw"><table class="ov"><thead><tr><th class="st0">Artikel</th><th class="n">In bezit</th>${D.evs.map(P=>`<th class="n ev"><a href="#p-${esc(P.id)}">${esc(P.name)}</a><small>${P.start?esc(fmtD(P.start,P.end)):'geen datum'}</small></th>`).join('')}<th class="n">Gevraagd</th><th class="n">Piek tegelijk</th><th>Status</th></tr></thead><tbody>`;
  for(const r of rows){const a=r.a,st=ovStatus(r),bad=r.worst==='red';
-  h+=`<tr data-aid="${esc(r.id)}"><td class="st0"><b>${esc(a.name)}</b><small>${esc(a.cat||'')}</small></td><td class="n">${isHuur(a)?'<span class="dim">huur</span>':counted(a)?n(a.stock):'<span class="dim">—</span>'}</td>`
+  h+=`<tr data-aid="${esc(r.id)}"><td class="st0"><b>${esc(a.name)}</b><small>${esc(a.cat||'')}${unitOf(a)==='stuks'?'':' · per '+unitOf(a)}</small></td><td class="n">${isHuur(a)?'<span class="dim">huur</span>':counted(a)?n(a.stock):'<span class="dim">—</span>'}</td>`
   +r.cells.map(c=>c?`<td class="n"><button class="ovc${c.c&&c.c.lvl?' lv-'+c.c.lvl:''}" data-act="ovcell" data-pid="${esc(c.P.id)}" title="${c.c?'Vrij voor dit event: '+c.c.av:isHuur(a)?'Huur':'Niet geteld'}" aria-label="${esc(a.name)} voor ${esc(c.P.name)}: ${c.q}">${c.q}${c.ln.dec==='afw'?`<small>van ${n(c.ln.req)}</small>`:''}</button></td>`:'<td class="n dim">·</td>').join('')
   +`<td class="n">${r.tot}</td><td class="n">${r.ok?r.peak:'<span class="dim">—</span>'}</td><td class="stt">${bad?`<b class="t">${esc(st)}</b>`:st==='Krap'?`<b class="o">${st}</b>`:`<span class="dim">${esc(st)}</span>`}${n(a.buy)?` <span class="chip">bijkopen: ${n(a.buy)}</span>`:bad?`<button class="btn" data-act="buy">Bijkopen</button>`:''}</td></tr>`}
  L.innerHTML=h+'</tbody></table></div>'}
@@ -353,10 +358,10 @@ function listLedger(){const L=$('#list'),ln=ledList('loans'),df=ledList('defs'),
  const sum=l=>l.reduce((t,x)=>t+n(x.n),0);
  $('#head').innerHTML=`<div class="k"><div><b>${sum(lo)}</b><span>stuks uitgeleend, ${lo.length} keer</span></div><div><b${late.length?' class="c-red"':''}>${late.length}</b><span>te laat terug</span></div><div><b>${sum(dop)}</b><span>stuks kapot</span></div></div>`;
  const an=x=>cat[x.aid]?`<a href="#a-${esc(x.aid)}">${esc(cat[x.aid].name)}</a>`:'<span class="dim">verwijderd artikel</span>';
- const lrow=l=>{const open=loanOpen(l),lt=open&&l.to&&l.to<today;return`<div class="lrow${open?'':' off'}" data-lid="${esc(l.id)}"><div class="la"><b>${n(l.n)} × ${an(l)}</b><small>${esc(l.who||'')}${l.note?' · '+esc(l.note):''}</small></div>
+ const lrow=l=>{const open=loanOpen(l),lt=open&&l.to&&l.to<today;return`<div class="lrow${open?'':' off'}" data-lid="${esc(l.id)}"><div class="la"><b>${uNum(n(l.n),cat[l.aid])} × ${an(l)}</b><small>${esc(l.who||'')}${l.note?' · '+esc(l.note):''}</small></div>
    <div class="lw"><span>sinds ${esc(fmtS(l.from))}</span>${open?(l.to?`<span${lt?' class="c-red"':''}>${lt?'te laat, moest terug op ':'terug uiterlijk '}${esc(fmtS(l.to))}</span>`:'<span class="dim">geen einddatum</span>'):`<span class="dim">terug op ${esc(fmtS(l.back))}</span>`}</div>
    <div class="acts">${open?'<button class="btn" data-act="lback">Terug</button>':''}<button class="x" data-act="lx" aria-label="Uitleen verwijderen">×</button></div></div>`};
- const drow=d=>{const open=defOpen(d);return`<div class="lrow${open?'':' off'}" data-did="${esc(d.id)}"><div class="la"><b>${n(d.n)} × ${an(d)}</b><small>${esc(d.note||'')}</small></div>
+ const drow=d=>{const open=defOpen(d);return`<div class="lrow${open?'':' off'}" data-did="${esc(d.id)}"><div class="la"><b>${uNum(n(d.n),cat[d.aid])} × ${an(d)}</b><small>${esc(d.note||'')}</small></div>
    <div class="lw"><span>gemeld op ${esc(fmtS((d.at||'').slice(0,10)))} door ${esc(pname(d.by||''))}</span>${open?'':`<span class="dim">${d.st==='rep'?'gerepareerd':'afgeschreven'} op ${esc(fmtS(d.done))}</span>`}</div>
    <div class="acts">${open?'<button class="btn" data-act="drep">Gerepareerd</button><button class="btn" data-act="dweg">Afschrijven</button>':''}<button class="x" data-act="dx" aria-label="Melding verwijderen">×</button></div></div>`};
  const a=ledAll?ln:lo,b=ledAll?df:dop;
@@ -450,6 +455,7 @@ function renderArticle(id){const L=$('#list'),a=cat[id],adm=isAdmin();
    <label>Afmeting<input class="inp" data-f="dim" placeholder="bv. 60 × 40 × 30 cm" value="${esc(a.dim||'')}"></label></div>
    <div class="two"><label>Categorie<input class="inp" data-f="cat" list="cats" value="${esc(a.cat||'')}"></label>
    <label>Type<select class="inp" data-f="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${a.type===k?' selected':''}>${v}</option>`).join('')}</select></label></div>
+   <div class="two"><label>Eenheid <small>(waarin je de aantallen telt)</small>${unitSel(a,'data-f="unit"')}</label><span></span></div>
    ${isHuur(a)?`<div class="two"><label>Verhuurder<input class="inp" data-f="verh" list="verhs" placeholder="bv. Verhuurbedrijf De Vries" value="${esc(a.verh||'')}"></label><label>Contact verhuurder<input class="inp" data-f="vcon" placeholder="telefoon of e-mail" value="${esc(a.vcon||'')}"></label></div>`:''}
    <div class="two"><label>Locatie<input class="inp" data-f="loc" value="${esc(a.loc||'')}"></label>
    ${isLoods(a)?`<div class="lc"><span class="lct">Plek in de loods</span>${codeSel(a,true)}</div>`:'<span></span>'}</div>
@@ -594,14 +600,14 @@ function listLines(P){const ro=!!P.closed,L=$('#list');if(mode==='laden')return 
      if(!o)lvl='hu'}
     else if(!P.template){const ck=check(id,P);
      if(ck){lvl=ck.lvl;const why=ck.lvl==='red'?`tekort ${ck.q-ck.av}${ck.ow.length?' · bij '+ck.ow.map(o=>esc(o.name)).join(', '):''}${ck.x?' · '+ck.x:''}`:ck.lvl==='or'?`${ck.before} nog bij ${ck.bw.map(o=>esc(o.name)+' (t/m '+fmtS(o.end||o.start)+')').join(', ')}`:ck.block?`${ck.block} elders`:'';
-      mid=`<div class="meta lv-${ck.lvl||'ok'}"><span class="num">${ck.av}</span>vrij${why?`<span class="why">${why}</span>`:''}</div>`}
+      mid=`<div class="meta lv-${ck.lvl||'ok'}"><span class="num">${ck.av}</span>${unitOf(a)==='stuks'?'':unitOf(a)+' '}vrij${why?`<span class="why">${why}</span>`:''}</div>`}
      else{const u=usage(id,P),av=n(a.stock)-u.block,ok=counted(a);
       mid=ok?`<div class="meta${q>av?' warn':''}"><span class="num">${av}</span>vrij${u.block?` (${u.block} elders)`:''}</div>`:`<div class="meta"><span class="num">—</span>niet geteld</div>`}}
-    acts=(isHuur(a)&&!P.template?`<button class="ordb${ln.ord?' on':''}" data-act="ord"${ro?' disabled':''} aria-pressed="${!!ln.ord}">${ln.ord?'Besteld':'Nog niet besteld'}</button>`:'')+stepper('q',q,ro,'Aantal')+(ro?'':`<button class="x" data-act="rm" title="Van de lijst halen" aria-label="Verwijder ${esc(a.name)}">×</button>`)}
-   else if(mode==='pick'){const ck=check(id,P);lvl=ck?ck.lvl:(isHuur(a)&&!ln.ord?'hu':'');done=q>0&&p>=q;mid=`<div class="meta"><span class="num">${q}</span>nodig${isHuur(a)?`<span class="why">huur · ${a.verh?esc(a.verh):'verhuurder onbekend'} · ${ln.ord?'besteld':'nog niet besteld'}</span>`:''}</div>`;
-    acts=stepper('p',p,ro,'Gepickt')+(ro?'':`<button class="tick${done?' on':''}" data-act="all" aria-pressed="${done}" title="${done?'Terugzetten op 0':'Alles gepickt'}" aria-label="${esc(a.name)} compleet"><i></i></button>`)}
+    acts=(isHuur(a)&&!P.template?`<button class="ordb${ln.ord?' on':''}" data-act="ord"${ro?' disabled':''} aria-pressed="${!!ln.ord}">${ln.ord?'Besteld':'Nog niet besteld'}</button>`:'')+stepper('q',q,ro,'Aantal'+uSuf(a))+(ro?'':`<button class="x" data-act="rm" title="Van de lijst halen" aria-label="Verwijder ${esc(a.name)}">×</button>`)}
+   else if(mode==='pick'){const ck=check(id,P);lvl=ck?ck.lvl:(isHuur(a)&&!ln.ord?'hu':'');done=q>0&&p>=q;mid=`<div class="meta"><span class="num">${q}</span>${unitOf(a)==='stuks'?'':unitOf(a)+' '}nodig${isHuur(a)?`<span class="why">huur · ${a.verh?esc(a.verh):'verhuurder onbekend'} · ${ln.ord?'besteld':'nog niet besteld'}</span>`:''}</div>`;
+    acts=stepper('p',p,ro,'Gepickt'+uSuf(a))+(ro?'':`<button class="tick${done?' on':''}" data-act="all" aria-pressed="${done}" title="${done?'Terugzetten op 0':'Alles gepickt'}" aria-label="${esc(a.name)} compleet"><i></i></button>`)}
    else{const over=r+l>p,miss=r+l<p;dev=l>0||over||miss;mid=`<div class="meta${over||miss?' warn':''}"><span class="num">${p}</span>${over?'te veel':miss?(p-r-l)+' onbekend':'mee'}</div>`;
-    acts=stepper('r',r,ro,'Terug')+stepper('l',l,ro,a.type==='verbruik'?'Verbruikt':'Kapot/zoek')}
+    acts=stepper('r',r,ro,'Terug'+uSuf(a))+stepper('l',l,ro,a.type==='verbruik'?'Verbruikt':'Kapot/zoek')}
    h+=`<div class="row${done?' done':''}${dev?' dev':''}${lvl?' lv-'+lvl:''}" data-aid="${esc(id)}"><div class="nm">${thumb(a,id,'pth')}<b>${codeTag(a)}${esc(a.name)}</b>${mode==='plan'&&!ro?`<small>${esc(TYPES[a.type]||'')}${bad?` <span class="only bad">Hoort alleen bij ${onlyOf(a).map(esc).join(', ')}</span>`:''}${decTag}${relTag}</small><input class="inp ni" data-f="n" value="${esc(ln.n||'')}" placeholder="Opmerking" aria-label="Opmerking">`:`<small>${sub}</small>`}</div>${mid||'<div></div>'}<div class="acts">${acts}</div></div>`}
   h+='</section>'}
  L.innerHTML=h}
@@ -645,7 +651,8 @@ function artForm(a,isNew){return`<label>Naam<input class="inp" name="name" requi
  <div class="two"><label>Locatie<input class="inp" name="loc" value="${esc(a.loc||'')}"></label><span></span></div>
  <div class="lc"><span class="lct">Plek in de loods (mag later)</span><span class="cs big3"><label>Stelling<select class="inp" name="cs_s">${opt(STL,'','–')}</select></label><label>Vak<select class="inp" name="cs_v">${opt(VAK,'','–')}</select></label><label>Laag<select class="inp" name="cs_l">${opt(LAAG,'','–')}</select></label></span></div>
  <div class="two"><label>Type<select class="inp" name="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${a.type===k?' selected':''}>${v}</option>`).join('')}</select></label>
- ${isNew?`<label>Aantal in bezit<input class="inp" name="stock" inputmode="numeric" placeholder="nog tellen"></label>`:'<span></span>'}</div>`}
+ ${isNew?`<label>Aantal in bezit<input class="inp" name="stock" inputmode="numeric" placeholder="nog tellen"></label>`:'<span></span>'}</div>
+ <div class="two"><label>Eenheid${unitSel(a,'name="unit"')}</label><span></span></div>`}
 function needDb(){if(!db){toast('Opslaan is hier niet beschikbaar.');return false}return true}
 const artByLabel=v=>Object.keys(cat).find(k=>cat[k].name+' · '+cat[k].cat===v);
 
@@ -695,7 +702,7 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
    .then(()=>{mode='plan';location.hash='p-'+id;if(skip)toast(skip+' artikel(en) niet overgenomen: die horen bij een andere eventsoort.')})}).catch(e=>toast(errMsg(e)))});return}
  if(act==='newart'){if(!needDb())return;dialog(`<h2>Nieuw artikel</h2>`+artForm({loc:'Loods',type:'duurzaam'},true),fd=>{
   let id=slug(fd.name),i=2;const base=id;while(cat[id])id=base+'-'+i++;
-  const it={name:fd.name.trim(),cat:fd.cat.trim()||'Overig',type:fd.type,loc:fd.loc.trim(),code:fd.cs_s&&fd.cs_v&&fd.cs_l&&isLoods({loc:fd.loc})?`${fd.cs_s}-${fd.cs_v}-${fd.cs_l}`:'',stock:n(fd.stock)};if(fd.stock!=='')it.cnt=today;
+  const it={name:fd.name.trim(),cat:fd.cat.trim()||'Overig',type:fd.type,loc:fd.loc.trim(),code:fd.cs_s&&fd.cs_v&&fd.cs_l&&isLoods({loc:fd.loc})?`${fd.cs_s}-${fd.cs_v}-${fd.cs_l}`:'',stock:n(fd.stock)};if(fd.stock!=='')it.cnt=today;if(UNITS.includes(fd.unit)&&fd.unit!=='stuks')it.unit=fd.unit;
   saveItems({[id]:it}).then(()=>{toast('Artikel toegevoegd');location.hash='a-'+id})});return}
  if(act==='rencat'){if(!needDb())return;const old=b.dataset.cat;
   dialog(`<h2>Categorie hernoemen</h2><p>Alle artikelen in “${esc(old)}” krijgen de nieuwe categorie. Kies een bestaande naam om twee categorieën samen te voegen.</p><label>Nieuwe naam<input class="inp" name="cat" list="cats" required value="${esc(old)}"></label>`,fd=>{
