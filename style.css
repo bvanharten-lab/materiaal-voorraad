@@ -312,3 +312,15 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5;font:inherit;font-s
 .zft{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom));font-size:14px;color:rgba(255,255,255,.75)}
 .zft a{color:#fff;font-weight:600;white-space:nowrap}
 @media(max-width:640px){.pth{width:64px;height:64px}}
+
+/* uitleen, kapot en gekoppelde artikelen */
+.lsec{margin-top:32px}.lsec h2{font:700 40px/1.02 var(--disp);margin:0 0 8px}
+.lrow{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr) auto;gap:8px 24px;align-items:center;padding:14px 0;border-top:1px solid var(--hair)}
+.lsec h2+.lrow{border-top:2px solid var(--ink)}
+.lrow.off{color:var(--mute)}
+.lrow .la b{font-weight:600;font-size:18px}.lrow .la small,.lrow .lw span{display:block;font-size:14px;line-height:1.45}
+.lrow .acts{display:flex;gap:16px;align-items:center;justify-content:flex-end}
+@media(max-width:700px){.lrow{grid-template-columns:1fr}.lrow .acts{justify-content:flex-start}}
+.rels{display:flex;flex-wrap:wrap;gap:4px 20px;align-items:center;margin:4px 0}
+.relc{display:inline-flex;align-items:center}.relc .x{width:36px;height:36px;font-size:20px}
+.btn.rfix{min-height:0;font-size:14px;padding:2px 0 3px;margin-left:8px}
