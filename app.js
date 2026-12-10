@@ -115,7 +115,7 @@ function syncPanel(P){if(P.template||P.closed)return'';const adm=isAdmin();
   for(const c of st.conf)h+=`<div class="sy-r" data-aid="${esc(c.aid)}"><b>${esc(art(c.aid).name)}</b><span>Sheet: ${esc(c.S||'leeg')} · App: ${n(c.A)}</span><span class="sy-a"><button class="btn" data-act="cfs">Sheet geldt</button><button class="btn" data-act="cfa">App geldt</button></span></div>`}
  if(st.unm.length){h+=`<h3>Niet herkend in de catalogus</h3><p class="help" style="margin:0">Deze regels uit de picklist hebben een aantal, maar de naam komt niet overeen met een artikel. Koppel ze één keer; daarna gaat het vanzelf.</p>`;
   for(const u of st.unm)h+=`<div class="sy-r" data-key="${esc(u.key)}"><span><b>${esc(u.name)}</b> <span class="dim">${esc(u.raw)}${u.cat?' · '+esc(u.cat):''}</span></span><input class="inp umap" list="allarts" placeholder="Koppel aan artikel (typ om te zoeken)" aria-label="Koppel ${esc(u.name)} aan artikel"><span class="sy-a">${adm?'<button class="btn" data-act="unew">Nieuw artikel</button>':''}<button class="btn" data-act="uign">Negeren</button></span></div>`}
- if(st.gone.length)h+=`<p class="help" style="margin:0"><b>${st.gone.length} artikel(en)</b> staan niet meer in de sheet, maar nog wel op deze lijst: ${st.gone.slice(0,6).map(a=>esc(art(a).name)).join(', ')}${st.gone.length>6?' …':''}. Zet het aantal hier op 0 als ze niet meer mee hoeven.</p>`;
+ if(st.gone.length)h+=`<p class="help" style="margin:0"><b>${st.gone.length} artikel(en)</b> staan niet meer in de sheet, maar nog wel op deze lijst: ${st.gone.slice(0,6).map(a=>esc(art(a).name)).join(', ')}${st.gone.length>6?' …':''}. Zet het aantal hier op 0 als ze niet meer mee hoeven, of zet ze terug in de sheet. <button type="button" class="btn rfix" data-act="regone">Opnieuw in de sheet zetten</button></p>`;
  return h+'</div>'}
 const syncSet=(P,patch)=>queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update(patch));
 
@@ -772,6 +772,8 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
   if(act==='drep'){dialog(`<h2>Gerepareerd?</h2><p>${n(d.n)} × ${esc(nm)} telt daarna weer mee als vrij.</p>`,()=>saveLedger({defs:{[id]:{st:'rep',done:today}}}).then(()=>toast('Weer beschikbaar.')));return}
   dialog(`<h2>Afschrijven?</h2><p>${n(d.n)} × ${esc(nm)} gaat van de voorraad af${a&&counted(a)?`: van ${n(a.stock)} naar ${Math.max(0,n(a.stock)-n(d.n))}`:''}.</p>`,()=>{saveLedger({defs:{[id]:{st:'weg',done:today}}}).then(()=>{if(a&&counted(a))saveItems({[d.aid]:{stock:Math.max(0,n(a.stock)-n(d.n))}});toast('Afgeschreven.')})});return}
  if(act==='alerts'){alOpen=!alOpen;renderDyn();return}
+ if(act==='regone'){const P=proj(pid);if(!db||!P||!canSee(P)||!P.sheet)return;const g=sst(P.id).gone.filter(k=>P.lines?.[k]);if(!g.length)return;const patch={};for(const k of g)patch[k]={sk:''};
+  queue('projects/'+P.id,()=>db.collection('projects').doc(P.id).update({lines:patch,syncReq:new Date().toISOString()})).then(()=>toast('Wordt bij de volgende ronde in de sheet gezet.'));return}
  if(act==='kmore'){kAll=!kAll;renderDyn();return}
  if(act==='clstog'){showClosed=!showClosed;renderDyn();return}
  if(act==='flmore'){flMore=!flMore;if(!flMore)alOpen=false;shell();return}
