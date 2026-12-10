@@ -299,3 +299,16 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5;font:inherit;font-s
 .nrow p{margin:6px 0 0;max-width:75ch;white-space:pre-wrap;overflow-wrap:anywhere}
 .nprev{background:light-dark(#e6e6e6,rgba(255,255,255,.14));border-radius:8px;padding:12px 16px;font-size:14px}
 .nprev p{margin:6px 0 0}
+
+/* foto schermvullend */
+#zv{position:fixed;inset:0;z-index:20;background:#000;color:#fff;display:none;flex-direction:column}
+#zv.on{display:flex}
+.zbar{display:flex;align-items:center;gap:16px;padding:8px 8px 8px 16px;padding-top:max(8px,env(safe-area-inset-top))}
+.zbar b{flex:1;font:700 24px/1.02 var(--disp);overflow-wrap:anywhere}
+.zx{width:48px;height:48px;border:0;background:none;color:#fff;font-size:32px;line-height:1;cursor:pointer;flex:none}
+.zst{flex:1;min-height:0;overflow:auto;display:flex;touch-action:pan-x pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+.zst img{margin:auto;display:block;width:100%;max-height:100%;object-fit:contain;flex:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:zoom-in}
+.zst.in img{cursor:zoom-out;object-fit:fill}
+.zft{display:flex;justify-content:space-between;gap:16px;align-items:baseline;padding:12px 16px;padding-bottom:max(12px,env(safe-area-inset-bottom));font-size:14px;color:rgba(255,255,255,.75)}
+.zft a{color:#fff;font-weight:600;white-space:nowrap}
+@media(max-width:640px){.pth{width:64px;height:64px}}
