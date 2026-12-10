@@ -539,6 +539,24 @@ function listLines(P){const ro=!!P.closed,L=$('#list');if(mode==='laden')return 
   h+='</section>'}
  L.innerHTML=h}
 
+/* ---------- foto schermvullend bekijken ----------
+   Tik op een foto: hij vult het scherm. Dubbeltik of knijp met twee vingers om in te zoomen, veeg om te schuiven. */
+let zw=100;
+function zoomTo(w,cx,cy){const st=$('#zst'),im=$('#zim');if(!st||!im)return;w=Math.max(100,Math.min(500,w));const r=st.getBoundingClientRect();cx=cx===undefined?r.width/2:cx-r.left;cy=cy===undefined?r.height/2:cy-r.top;
+ const fx=(st.scrollLeft+cx)/(st.scrollWidth||1),fy=(st.scrollTop+cy)/(st.scrollHeight||1);zw=w;im.style.width=w+'%';im.style.maxHeight=w>100?'none':'';st.classList.toggle('in',w>100);
+ st.scrollLeft=fx*st.scrollWidth-cx;st.scrollTop=fy*st.scrollHeight-cy}
+function openZoom(aid){const a=cat[aid];if(!a||!a.foto)return;const z=$('#zv');zw=100;
+ z.innerHTML=`<div class="zbar"><b>${esc(a.name)}</b><button type="button" class="zx" data-zx aria-label="Foto sluiten">×</button></div><div class="zst" id="zst"><img id="zim" src="${BLOB}${esc(a.foto)}" alt="Foto van ${esc(a.name)}" draggable="false"></div><div class="zft"><span>${a.desc?esc(a.desc):'Dubbeltik of knijp om in te zoomen'}</span><a href="#a-${esc(aid)}" data-zx>Artikel openen</a></div>`;
+ z.classList.add('on');document.documentElement.style.overflow='hidden';setTimeout(()=>z.querySelector('.zx')?.focus(),30)}
+function closeZoom(){const z=$('#zv');if(!z.classList.contains('on'))return;z.classList.remove('on');z.innerHTML='';document.documentElement.style.overflow=''}
+(()=>{const z=$('#zv');if(!z)return;let d0=0,w0=100,lastTap=0,moved=false;const dist=t=>Math.hypot(t[0].clientX-t[1].clientX,t[0].clientY-t[1].clientY);
+ z.addEventListener('click',e=>{if(e.target.closest('[data-zx]')){closeZoom();return}if(e.target.id==='zst'&&zw===100)closeZoom()});
+ z.addEventListener('dblclick',e=>{if(e.target.id!=='zim')return;e.preventDefault();zoomTo(zw>100?100:250,e.clientX,e.clientY)});
+ z.addEventListener('touchstart',e=>{if(e.touches.length===2){d0=dist(e.touches);w0=zw;moved=true}else moved=false},{passive:true});
+ z.addEventListener('touchmove',e=>{if(e.touches.length===2&&d0){e.preventDefault();zoomTo(w0*dist(e.touches)/d0,(e.touches[0].clientX+e.touches[1].clientX)/2,(e.touches[0].clientY+e.touches[1].clientY)/2)}else moved=true},{passive:false});
+ z.addEventListener('touchend',e=>{if(e.touches.length<2)d0=0;if(e.touches.length||moved||e.target.id!=='zim')return;const now=Date.now(),t=e.changedTouches[0];if(now-lastTap<320){e.preventDefault();lastTap=0;zoomTo(zw>100?100:250,t.clientX,t.clientY)}else lastTap=now},{passive:false});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')closeZoom()});window.addEventListener('hashchange',closeZoom)})();
+
 /* ---------- dialogs ---------- */
 let onOk=null;
 function dialog(html,fn){$('#dlgf').innerHTML=html+`<div class="bar-row" style="justify-content:flex-end;margin:4px 0 0"><button type="button" class="btn" data-act="cancel">Annuleren</button><button class="btn pri" type="submit">OK</button></div>`;onOk=fn;$('#dlg').classList.add('on');setTimeout(()=>$('#dlgf').querySelector('input,select,button')?.focus(),30)}
@@ -570,7 +588,7 @@ document.addEventListener('click',e=>{const go=e.target.closest('a[data-go]');
  const m=e.target.closest('[data-mode]');if(m){e.preventDefault();mode=m.dataset.mode;onlyOpen=false;shell();return}
  const b=e.target.closest('[data-act]');if(!b||b.closest('#dlgf'))return;const act=b.dataset.act;
  if(ADMIN_ACT.has(act)&&!isAdmin()){toast('Dit kan alleen een beheerder.');return}
- if(act==='zoom'){const a=cat[b.dataset.aid];if(!a?.foto)return;e.preventDefault();e.stopPropagation();$('#dlgf').innerHTML=`<h2 class="zh">${esc(a.name)}</h2><img class="zimg" src="${BLOB}${esc(a.foto)}" alt="Foto van ${esc(a.name)}">${a.desc?`<p>${esc(a.desc)}</p>`:''}<div class="bar-row" style="justify-content:space-between;margin:4px 0 0"><a class="btn" href="#a-${esc(b.dataset.aid)}" data-zgo>Artikel openen</a><button type="button" class="btn pri" data-act="cancel">Sluiten</button></div>`;onOk=null;$('#dlg').classList.add('on');setTimeout(()=>$('#dlgf').querySelector('[data-act=cancel]')?.focus(),30);return}
+ if(act==='zoom'){const a=cat[b.dataset.aid];if(!a?.foto)return;e.preventDefault();e.stopPropagation();openZoom(b.dataset.aid);return}
  const row=b.closest('[data-aid]'),aid=row?.dataset.aid;let P=proj(pid);if(P&&!canSee(P))P=null;
  /* overzicht */
  if(act==='ovcell'){if(!needDb())return;const E=proj(b.dataset.pid),a=cat[aid];if(!E||!a||!E.lines?.[aid])return;const ln=E.lines[aid],q=lv(E,aid,'q'),c=check2(aid,E),req=ln.dec==='afw'?n(ln.req):q,def=c&&c.lvl==='red'?Math.max(0,Math.min(q,c.av)):q;
