@@ -349,3 +349,15 @@ textarea.inp{resize:vertical;min-height:84px;line-height:1.5;font:inherit;font-s
 .aco:first-child{border-top:0}.aco b{font-weight:600}.aco small{color:var(--mute);font-size:13px;white-space:nowrap}
 .aco.on,.aco:hover{background:light-dark(#e6e6e6,rgba(255,255,255,.14))}
 .ach{padding:10px 12px;font-size:14px;color:var(--mute)}
+
+/* menu Beheer, minder cijfers, eenvoud voor de facilitair leider */
+.bmenu{position:relative;display:inline-flex}
+.bmenu[hidden]{display:none}
+#bbtn{background:none;border:0;border-bottom:2px solid transparent;color:#fff;font:600 16px/inherit var(--body);padding:4px 0 6px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+#bbtn:hover{color:#ff0000}#bbtn[aria-current],#bbtn[aria-expanded=true]{color:#ff0000;border-color:#ff0000}
+#bbtn b{background:var(--or);color:#000;min-width:22px;padding:3px 6px;font-size:13px;line-height:1;text-align:center}
+.bdrop{display:none;position:absolute;right:0;top:calc(100% + 10px);z-index:12;min-width:220px;background:#000;border:1px solid rgba(255,255,255,.25);padding:8px 20px 12px;flex-direction:column;gap:2px}
+.bmenu.open .bdrop{display:flex}
+.bdrop a{padding:10px 0 8px}
+@media(max-width:640px){.bdrop{right:auto;left:0}}
+.kmore{display:inline-block;margin:8px 0 0;font-size:14px;color:var(--mute)}
